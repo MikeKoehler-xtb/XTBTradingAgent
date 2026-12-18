@@ -126,7 +126,9 @@ def main() -> int:
 
     cfg = lade_config(Path(args.config))
     startkapital = float(cfg["konto"]["startkapital"])
-    tage = args.tage or (cfg["zeitraum"]["vorlauf_tage"] + cfg["zeitraum"]["handelstage"])
+    yahoo_max = 730
+    wunsch = args.tage or int(cfg["zeitraum"].get("max_tage", 720))
+    tage = min(int(wunsch), yahoo_max)
 
     instrumente = cfg["instrumente"]
     if args.instrumente:

@@ -10,10 +10,10 @@ konto:
   max_positionen_pro_instrument: 1
 
 zeitraum:
-  # Yahoo liefert 1h-Kerzen nur ca. 730 Tage zurueck.
-  # Vorlauf fuer den EMA 200 im Tageschart, damit er zum Start sauber ist.
-  vorlauf_tage: 400
-  handelstage: 730
+  # HARTES LIMIT: Yahoo liefert bei 1h-Kerzen hoechstens 730 Tage.
+  # Wird mehr angefragt, lehnt Yahoo den kompletten Abruf ab.
+  # 720 statt 730, damit Zeitzone und Abrufzeitpunkt nicht dagegenlaufen.
+  max_tage: 720
 
 zeitzone: Europe/Berlin        # Kerzenschnitt wie in xStation
 

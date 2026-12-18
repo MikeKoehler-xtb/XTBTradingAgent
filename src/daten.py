@@ -29,6 +29,11 @@ def lade_h1(ticker: str, tage: int, cache_ordner: Path | None = None) -> pd.Data
     """
     import yfinance as yf  # erst hier, damit Tests ohne Installation laufen
 
+    # Yahoo lehnt bei 1h-Kerzen jeden Zeitraum ueber 730 Tagen komplett ab.
+    # Deshalb hier hart kappen, unabhaengig davon, was aufgerufen wurde.
+    if tage > 730:
+        tage = 730
+
     if cache_ordner is not None:
         cache_ordner.mkdir(parents=True, exist_ok=True)
         datei = cache_ordner / f"{ticker.replace('=', '_').replace('^', '_')}.parquet"
