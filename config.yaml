@@ -1,0 +1,117 @@
+# ============================================================================
+#  XTB Trading Agent - Konfiguration
+#  Alle Parameter der Strategie stehen hier. Der Code muss nicht angefasst
+#  werden, um etwas zu verstellen.
+# ============================================================================
+
+konto:
+  startkapital: 2500        # EUR
+  risiko_pro_trade: 0.01    # 1 % des Kontos pro Trade
+  max_positionen_pro_instrument: 1
+
+zeitraum:
+  # Yahoo liefert 1h-Kerzen nur ca. 730 Tage zurueck.
+  # Vorlauf fuer den EMA 200 im Tageschart, damit er zum Start sauber ist.
+  vorlauf_tage: 400
+  handelstage: 730
+
+zeitzone: Europe/Berlin        # Kerzenschnitt wie in xStation
+
+instrumente:
+  EURUSD:  { yahoo: "EURUSD=X", art: forex }
+  OIL:     { yahoo: "BZ=F",     art: future }
+  US100:   { yahoo: "NQ=F",     art: future }
+  GOLD:    { yahoo: "GC=F",     art: future }
+  US30:    { yahoo: "YM=F",     art: future }
+  US500:   { yahoo: "ES=F",     art: future }
+  SILVER:  { yahoo: "SI=F",     art: future }
+  DE40:    { yahoo: "^GDAXI",   art: index }
+
+ergebnis_ordner: ergebnisse
+
+# ---------------------------------------------------------------------------
+#  Pflichtregeln
+# ---------------------------------------------------------------------------
+regel10_trend:
+  aktiv: true
+  ema_laenge: 200             # D1-EMA auf Schlusskurse
+  zeitebene: "1d"
+
+regel20_macd_h4:
+  aktiv: true
+  fast: 12
+  slow: 26
+  signal: 9
+  zeitebene: "4h"
+  # Histogramm dreht in Trendrichtung; 1 = ein drehender Balken genuegt
+  min_balken_aufbau: 1
+  # Gueltigkeit: solange das Histogramm weiter in Trendrichtung laeuft
+  gueltigkeit: "bis_dreht"
+  max_kerzen_gueltig: null    # null = unbegrenzt, sonst z. B. 10
+
+regel30_stoch_h4:
+  aktiv: true
+  k_periode: 15
+  k_glaettung: 3
+  d_periode: 3
+  zeitebene: "4h"
+  obergrenze: 70              # Short nur, wenn %D darueber kreuzt
+  untergrenze: 30             # Long nur, wenn %D darunter kreuzt
+  beide_linien_in_zone: false # false = %D ist massgeblich
+  gueltigkeit: "bis_dreht"
+
+regel40_rsi_h4:
+  aktiv: true
+  laenge: 14
+  zeitebene: "4h"
+  steilheit_punkte: 6         # Uebersetzung der "45 Grad"
+  steilheit_kerzen: 2
+  zone_aktiv: false           # sekundaer, daher vorerst aus
+  gueltigkeit: "bis_dreht"
+
+regel60_ausloeser_h1:
+  aktiv: true
+  fast: 12
+  slow: 26
+  signal: 9
+  zeitebene: "1h"
+  kurz_davor_aktiv: true      # Variante b) kurz vor der Kreuzung
+  kurz_davor_kerzen: 2
+
+regel110_platz:
+  aktiv: true
+  min_cr: 1.5                 # mindestens 1,5-facher Stop-Abstand Platz
+  ziel_cr: 2.0                # angestrebtes Chance-Risiko-Verhaeltnis
+  abstand_vor_hindernis_atr: 0.25
+
+regel120_risiko:
+  stop_puffer_atr: 0.5        # halbes H4-ATR hinter dem Hindernis
+  trailing_break_even: true   # Stop auf Break-even ab halbem Weg zum Ziel
+  break_even_ab_anteil: 0.5
+  gegensignal_ausstieg: true  # Ausstieg bei H4-Gegensignal
+
+# ---------------------------------------------------------------------------
+#  Optionale Verstaerkungen
+# ---------------------------------------------------------------------------
+regel80_d1_ema_unterstuetzung:
+  aktiv: true
+  ema_laengen: [50, 200]
+  naehe_prozent: 1.0
+  eine_zeitebene_reicht: true
+
+regel90_zonen:
+  aktiv: true
+  zeitebenen: ["4h", "1d"]    # getrennt berechnet und getrennt ausgewiesen
+  swing_links: 5
+  swing_rechts: 5
+  min_beruehrungen: 3
+  min_abstand_kerzen: 10
+  zonenbreite_atr: 0.5
+  naehe_prozent: 1.0
+
+regel100_ema_ausrichtung:
+  aktiv: true
+  zeitebenen: ["4h", "1d"]
+  ema_laengen: [20, 50, 100]
+  steigungs_kerzen: 5
+  teilweise_zaehlt: true      # Abstufung: Anzahl erfuellter Bedingungen im Signal
