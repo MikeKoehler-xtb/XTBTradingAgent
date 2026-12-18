@@ -116,6 +116,21 @@ def regel_trefferquoten(status: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(zeilen)
 
 
+def _als_tabelle(df: pd.DataFrame) -> str:
+    """Markdown-Tabelle, mit Klartext-Fallback.
+
+    pandas braucht fuer to_markdown die Zusatzbibliothek tabulate. Fehlt
+    sie, wird die Tabelle als fester Textblock geschrieben, damit der
+    Bericht trotzdem entsteht.
+    """
+    if df is None or df.empty:
+        return ""
+    try:
+        return df.to_markdown(index=False)
+    except Exception:
+        return df.to_string(index=False) + "\n"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="XTB Trading Agent - Backtest")
     ap.add_argument("--config", default=str(WURZEL / "config.yaml"))
@@ -223,9 +238,9 @@ def main() -> int:
         f.write("# Backtest-Bericht\n\n")
         f.write(f"Startkapital: {startkapital:.2f}\n\n")
         f.write("## Kennzahlen\n\n")
-        f.write(kz.to_markdown(index=False) if not kz.empty else "Keine Trades.\n")
+        f.write(_als_tabelle(kz) if not kz.empty else "Keine Trades.\n")
         f.write("\n\n## Wie oft greift welche Regel\n\n")
-        f.write(tq.to_markdown(index=False) if not tq.empty else "Keine Daten.\n")
+        f.write(_als_tabelle(tq) if not tq.empty else "Keine Daten.\n")
         f.write("\n\n## Hinweis\n\n")
         f.write("Yahoo Finance liefert bei Stundenkerzen nur etwa 730 Tage. "
                 "Die Aussagekraft ist damit begrenzt.\n")
