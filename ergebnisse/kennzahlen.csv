@@ -1,0 +1,8 @@
+instrument,trades,trefferquote,gewinn_faktor,ergebnis,ergebnis_prozent,max_drawdown_prozent,avg_gewinn,avg_verlust
+DE40,1,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+EURUSD,3,0.0,0.0,-74.25,-2.97,2.97,0.0,-24.75
+US500,1,0.0,0.0,-25.0,-1.0,1.0,0.0,-25.0
+GOLD,1,0.0,0.0,-25.0,-1.0,1.0,0.0,-25.0
+US30,1,0.0,0.0,-25.0,-1.0,1.0,0.0,-25.0
+SILVER,1,0.0,0.0,-25.0,-1.0,1.0,0.0,-25.0
+GESAMT,8,0.0,0.0,-174.25,-6.97,6.97,0.0,-24.89
