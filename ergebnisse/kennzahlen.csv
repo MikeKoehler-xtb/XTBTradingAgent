@@ -1,2 +1,2 @@
-instrument,trades,trefferquote,gewinn_faktor,ergebnis,ergebnis_prozent,max_drawdown_prozent,avg_gewinn,avg_verlust
-GESAMT,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+version,instrument,trades,trefferquote,gewinn_faktor,ergebnis,ergebnis_prozent,max_drawdown_prozent,avg_gewinn,avg_verlust
+0.4.0,GESAMT,0,0.0,0.0,0.0,0.0,0.0,0.0,0.0
