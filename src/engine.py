@@ -59,6 +59,7 @@ class Trade:
     ziel: float
     risiko_abstand: float
     groesse: float
+    crv: float = 0.0
     verstarkungen: dict = field(default_factory=dict)
     ausstieg_zeit: pd.Timestamp | None = None
     ausstieg: float | None = None
@@ -104,6 +105,53 @@ def _hole_hindernisse(
             hindernisse.append((float(s["preis"]), "Swing H4"))
 
     return hindernisse
+
+
+def _swing_stop(
+    df_h4: pd.DataFrame,
+    niveau: int,
+    richtung: str,
+    atr_wert: float,
+    cfg: dict,
+) -> tuple[float, str] | None:
+    """Stop am letzten bestaetigten Swing-Punkt im H4.
+
+    Charttechnische Entscheidung: Bei Long liegt der Stop unter dem
+    letzten bestaetigten Swing-Tief, bei Short ueber dem letzten
+    Swing-Hoch, jeweils plus Puffer.
+
+    Rueckgabe: (stop_preis, bezeichnung) oder None, wenn kein passender
+    Swing-Punkt gefunden wurde.
+    """
+    if not np.isfinite(atr_wert) or atr_wert <= 0:
+        return None
+
+    teil = df_h4.iloc[: niveau + 1]
+    if len(teil) < cfg["swing_links"] + cfg["swing_rechts"] + 2:
+        return None
+
+    suche = teil.tail(int(cfg["swing_suche_max_kerzen"]) + cfg["swing_rechts"] + 1)
+    swings = ind.swing_points(suche, cfg["swing_links"], cfg["swing_rechts"])
+    if swings.empty:
+        return None
+
+    zeit = df_h4.index[niveau]
+    sichtbar = swings[swings["bestaetigt_ab"] <= zeit]
+    if sichtbar.empty:
+        return None
+
+    art = "tief" if richtung == "long" else "hoch"
+    passend = sichtbar[sichtbar["art"] == art]
+    if passend.empty:
+        return None
+
+    if richtung == "long":
+        punkt = float(passend["preis"].min())
+        stop = punkt - cfg["stop_puffer_atr"] * atr_wert
+        return stop, "Swing-Tief H4"
+    punkt = float(passend["preis"].max())
+    stop = punkt + cfg["stop_puffer_atr"] * atr_wert
+    return stop, "Swing-Hoch H4"
 
 
 def _naechstes_hindernis(
@@ -185,9 +233,16 @@ def backtest_instrument(
     status_zeilen: list[dict] = []
 
     risiko = cfg["konto"]["risiko_pro_trade"]
+    risiko_basis = str(cfg["konto"].get("risiko_basis", "jahresstart"))
+    basis_jahr = None
+    basis_wert = startkapital
     cr_min = cfg["regel110_platz"]["min_cr"]
     cr_ziel = cfg["regel110_platz"]["ziel_cr"]
-    stop_puffer = cfg["regel120_risiko"]["stop_puffer_atr"]
+    cfg120 = cfg["regel120_risiko"]
+    stop_art = cfg120.get("stop_art", "swing")
+    stop_puffer = cfg120["stop_puffer_atr"]
+    min_stop_atr = float(cfg120.get("min_stop_atr", 0.5))
+    max_stop_atr = float(cfg120.get("max_stop_atr", 999.0))
     trailing = cfg["regel120_risiko"]["trailing_break_even"]
     be_anteil = cfg["regel120_risiko"]["break_even_ab_anteil"]
 
@@ -204,16 +259,18 @@ def backtest_instrument(
         if offener is not None:
             stop, ziel = offener.stop, offener.ziel
             getroffen = None
-            if offener.richtung == "long":
-                if tief <= stop:
-                    getroffen = (stop, "Stop-Loss")
-                elif hoch >= ziel:
-                    getroffen = (ziel, "Ziel")
-            else:
-                if hoch >= stop:
-                    getroffen = (stop, "Stop-Loss")
-                elif tief <= ziel:
-                    getroffen = (ziel, "Ziel")
+            stop_beruehrt = (tief <= stop) if offener.richtung == "long" else (hoch >= stop)
+            ziel_beruehrt = (hoch >= ziel) if offener.richtung == "long" else (tief <= ziel)
+
+            if stop_beruehrt and ziel_beruehrt:
+                # Beide Marken in derselben Kerze: die Reihenfolge ist aus
+                # Kerzendaten nicht erkennbar. Wir werten konservativ den
+                # Stop und schreiben es in den Grund, damit es auffaellt.
+                getroffen = (stop, "Stop-Loss (Stop und Ziel in einer Kerze)")
+            elif stop_beruehrt:
+                getroffen = (stop, "Stop-Loss")
+            elif ziel_beruehrt:
+                getroffen = (ziel, "Ziel")
 
             if getroffen is not None:
                 preis, grund = getroffen
@@ -283,52 +340,62 @@ def backtest_instrument(
                 naechstes = _naechstes_hindernis(hindernisse, kurs, richtung)
                 atr_wert = float(atr_h4.iloc[idx_h4]) if idx_h4 < len(atr_h4) else np.nan
 
-                if naechstes is not None and np.isfinite(atr_wert) and atr_wert > 0:
-                    h_preis, h_name = naechstes
-                    # Widerstand darf nicht direkt am Kurs kleben
-                    if richtung == "long" and h_preis > kurs:
-                        # Stop hinter das Hindernis ist hier nicht sinnvoll:
-                        # Regel 120 setzt den Stop hinter den Widerstand, der
-                        # den Einstieg begrenzt hat -> naechstes Hindernis
-                        # ist zugleich die Begrenzung nach oben.
-                        # Der Stop liegt am zuletzt durchbrochenen Hindernis
-                        # unterhalb des Kurses.
-                        stuetzen = [h for h in hindernisse if h[0] < kurs]
-                        if stuetzen:
-                            s_preis, _ = max(stuetzen, key=lambda h: h[0])
-                            risiko_abstand = kurs - (s_preis - stop_puffer * atr_wert)
-                            ziel = min(h_preis - atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"],
-                                       kurs + cr_ziel * risiko_abstand)
-                            if risiko_abstand > 0 and (ziel - kurs) / risiko_abstand >= cr_min:
-                                platz_ok = "ja"
-                                einstieg_ja = True
-                            else:
-                                platz_ok = "nein"
-                        else:
-                            platz_ok = "nein_keine_stuetze"
-                    elif richtung == "short" and h_preis < kurs:
-                        stuetzen = [h for h in hindernisse if h[0] > kurs]
-                        if stuetzen:
-                            s_preis, _ = min(stuetzen, key=lambda h: h[0])
-                            risiko_abstand = (s_preis + stop_puffer * atr_wert) - kurs
-                            ziel = max(h_preis + atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"],
-                                       kurs - cr_ziel * risiko_abstand)
-                            if risiko_abstand > 0 and (kurs - ziel) / risiko_abstand >= cr_min:
-                                platz_ok = "ja"
-                                einstieg_ja = True
-                            else:
-                                platz_ok = "nein"
-                        else:
-                            platz_ok = "nein_keine_stuetze"
+                if np.isfinite(atr_wert) and atr_wert > 0:
+                    # Charttechnischer Stop am letzten bestaetigten Swing-Punkt
+                    if stop_art == "swing":
+                        stop_info = _swing_stop(df_h4, idx_h4, richtung, atr_wert, cfg120)
                     else:
-                        platz_ok = "nein_richtung"
+                        if richtung == "long":
+                            stop_info = (kurs - stop_puffer * atr_wert, "ATR")
+                        else:
+                            stop_info = (kurs + stop_puffer * atr_wert, "ATR")
+
+                    if stop_info is None:
+                        platz_ok = "nein_kein_swing"
+                    else:
+                        preis_stop, stop_name = stop_info
+                        risiko_abstand = abs(kurs - preis_stop)
+
+                        # Sperren gegen absurde Stop-Abstaende
+                        if risiko_abstand < min_stop_atr * atr_wert:
+                            platz_ok = "nein_stop_zu_eng"
+                        elif risiko_abstand > max_stop_atr * atr_wert:
+                            platz_ok = "nein_stop_zu_weit"
+                        else:
+                            # Ziel: 2-facher Stop-Abstand, aber vor dem naechsten
+                            # Hindernis in Trade-Richtung.
+                            if richtung == "long":
+                                roh_ziel = kurs + cr_ziel * risiko_abstand
+                                grenze = naechstes[0] - atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"] if naechstes else roh_ziel
+                                ziel = min(roh_ziel, grenze)
+                                cr_ist = (ziel - kurs) / risiko_abstand
+                            else:
+                                roh_ziel = kurs - cr_ziel * risiko_abstand
+                                grenze = naechstes[0] + atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"] if naechstes else roh_ziel
+                                ziel = max(roh_ziel, grenze)
+                                cr_ist = (kurs - ziel) / risiko_abstand
+
+                            if cr_ist >= cr_min:
+                                platz_ok = "ja"
+                                einstieg_ja = True
+                                stop = preis_stop
+                            else:
+                                platz_ok = "nein_platz"
 
                     if einstieg_ja:
-                        if richtung == "long":
-                            stop = kurs - risiko_abstand
-                        else:
-                            stop = kurs + risiko_abstand
-                        groesse = (kapital * risiko) / risiko_abstand
+                        # Basis fuer das 1-%-Risiko bestimmen
+                        if risiko_basis == "laufend":
+                            basis = kapital
+                        elif risiko_basis == "startwert":
+                            basis = startkapital
+                        else:  # "jahresstart"
+                            if basis_jahr != zeit.year:
+                                basis_jahr = zeit.year
+                                basis_wert = kapital
+                            basis = basis_wert
+
+                        risiko_betrag = basis * risiko
+                        groesse = risiko_betrag / risiko_abstand
                         einstieg_richtung = richtung
                         offener = Trade(
                             instrument=name,
@@ -339,6 +406,7 @@ def backtest_instrument(
                             ziel=ziel,
                             risiko_abstand=risiko_abstand,
                             groesse=groesse,
+                            crv=cr_ist,
                             verstarkungen=verstarkungen,
                         )
                 else:

@@ -6,7 +6,12 @@
 
 konto:
   startkapital: 2500        # EUR
-  risiko_pro_trade: 0.01    # 1 % des Kontos pro Trade
+  risiko_pro_trade: 0.01    # 1 % des Depots pro Trade
+  # Basis fuer das 1-%-Risiko:
+  #   "jahresstart" = 1 % des Depotwerts zu Beginn des jeweiligen Jahres
+  #   "startwert"   = 1 % des festen Startwerts (immer 25 EUR bei 2500)
+  #   "laufend"     = 1 % des aktuellen Kontostands nach jedem Trade
+  risiko_basis: "jahresstart"
   max_positionen_pro_instrument: 1
 
 zeitraum:
@@ -85,7 +90,15 @@ regel110_platz:
   abstand_vor_hindernis_atr: 0.25
 
 regel120_risiko:
-  stop_puffer_atr: 0.5        # halbes H4-ATR hinter dem Hindernis
+  # Stop am letzten bestaetigten Swing-Punkt im H4 (charttechnisch),
+  # auf der Gegenseite des Einstiegs, plus Puffer.
+  stop_art: "swing"           # "swing" oder "atr"
+  swing_links: 5              # Fenster zur Erkennung der Swing-Punkte
+  swing_rechts: 5
+  swing_suche_max_kerzen: 60  # wie weit zurueck das letzte Swing-Tief gesucht wird
+  stop_puffer_atr: 0.25       # Puffer hinter dem Swing-Punkt, in H4-ATR
+  min_stop_atr: 0.5           # Sperre: engerer Stop verwirft den Einstieg
+  max_stop_atr: 4.0           # Sperre: zu weiter Stop verwirft den Einstieg
   trailing_break_even: true   # Stop auf Break-even ab halbem Weg zum Ziel
   break_even_ab_anteil: 0.5
   gegensignal_ausstieg: true  # Ausstieg bei H4-Gegensignal

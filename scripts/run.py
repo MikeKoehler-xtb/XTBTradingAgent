@@ -207,6 +207,7 @@ def main() -> int:
                 "stop": t.stop,
                 "ziel": t.ziel,
                 "risiko_abstand": t.risiko_abstand,
+                "crv": round(t.crv, 2),
                 "groesse": round(t.groesse, 4),
                 "ausstieg_zeit": t.ausstieg_zeit,
                 "ausstieg": t.ausstieg,
