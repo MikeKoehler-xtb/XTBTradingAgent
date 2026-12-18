@@ -28,7 +28,7 @@ import yaml
 WURZEL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WURZEL))
 
-from src import daten, engine, regeln as rg  # noqa: E402
+from src import VERSION, STAND, daten, engine, regeln as rg  # noqa: E402
 
 
 def lade_config(pfad: Path) -> dict:
@@ -139,6 +139,12 @@ def main() -> int:
     ap.add_argument("--nur-signale", action="store_true")
     args = ap.parse_args()
 
+    print("=" * 66)
+    print(f"XTB Trading Agent  Version {VERSION}  (Stand {STAND})")
+    print(f"Skript: {Path(__file__).resolve()}")
+    print("=" * 66)
+    print()
+
     cfg = lade_config(Path(args.config))
     startkapital = float(cfg["konto"]["startkapital"])
     yahoo_max = 730
@@ -156,6 +162,15 @@ def main() -> int:
     ausgabe.mkdir(parents=True, exist_ok=True)
     cache = WURZEL / ".cache"
 
+    aktiv = []
+    for name, block in cfg.items():
+        if isinstance(block, dict) and block.get("aktiv") is not None:
+            aktiv.append(f"{name}={'an' if block['aktiv'] else 'aus'}")
+    print("Regeln:      " + ", ".join(aktiv))
+    print("Risiko:      1 % vom Depot, Basis " + str(cfg["konto"].get("risiko_basis")))
+    print("Stop:        " + str(cfg["regel120_risiko"].get("stop_art"))
+          + f" (min {cfg['regel120_risiko'].get('min_stop_atr')} ATR)")
+    print()
     print(f"Lade {len(instrumente)} Instrumente, {tage} Tage Historie ...")
     alle_status = []
     alle_trades: list = []
@@ -185,6 +200,7 @@ def main() -> int:
         status, trades = engine.backtest_instrument(
             name, ebenen, cfg, startkapital, zonen_h4, zonen_d1
         )
+        status.insert(0, "version", VERSION)
         status.to_csv(ausgabe / f"status_{name}.csv", index=False)
         alle_status.append(status)
         alle_trades.extend(trades)
@@ -218,7 +234,9 @@ def main() -> int:
             for k in ("regel80", "regel90_h4", "regel90_d1", "regel100_h4", "regel100_d1"):
                 zeile[f"verst_{k}"] = t.verstarkungen.get(k, 0)
             trade_zeilen.append(zeile)
-        pd.DataFrame(trade_zeilen).to_csv(ausgabe / "trades.csv", index=False)
+        tdf = pd.DataFrame(trade_zeilen)
+        tdf.insert(0, "version", VERSION)
+        tdf.to_csv(ausgabe / "trades.csv", index=False)
 
     # Kennzahlen je Instrument und gesamt
     zeilen = []
@@ -227,6 +245,7 @@ def main() -> int:
                                  startkapital, name))
     zeilen.append(kennzahlen(alle_trades, startkapital, "GESAMT"))
     kz = pd.DataFrame(zeilen)
+    kz.insert(0, "version", VERSION)
     kz.to_csv(ausgabe / "kennzahlen.csv", index=False)
 
     # Trefferquoten der Regeln
@@ -237,6 +256,7 @@ def main() -> int:
     # Bericht
     with open(ausgabe / "bericht.md", "w", encoding="utf-8") as f:
         f.write("# Backtest-Bericht\n\n")
+        f.write(f"Version: {VERSION} (Stand {STAND})\n\n")
         f.write(f"Startkapital: {startkapital:.2f}\n\n")
         f.write("## Kennzahlen\n\n")
         f.write(_als_tabelle(kz) if not kz.empty else "Keine Trades.\n")
