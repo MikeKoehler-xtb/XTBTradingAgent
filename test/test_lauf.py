@@ -63,7 +63,7 @@ def main() -> int:
         "regel120_risiko": {
             "stop_art": "swing", "swing_links": 3, "swing_rechts": 3,
             "swing_suche_max_kerzen": 60, "stop_puffer_atr": 0.15,
-            "min_stop_atr": 0.2, "max_stop_atr": 6.0,
+            "stop_nachziehen": True, "stop_max_anteil": 1.0,
             "trailing_break_even": True, "break_even_ab_anteil": 0.5,
             "gegensignal_ausstieg": True,
         },

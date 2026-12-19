@@ -115,8 +115,10 @@ regel120_risiko:
   swing_rechts: 5
   swing_suche_max_kerzen: 60  # wie weit zurueck das letzte Swing-Tief gesucht wird
   stop_puffer_atr: 0.25       # Puffer hinter dem Swing-Punkt, in H4-ATR
-  min_stop_atr: 0.5           # Sperre: engerer Stop verwirft den Einstieg
-  max_stop_atr: 4.0           # Sperre: zu weiter Stop verwirft den Einstieg
+  # Keine ATR-Sperren mehr: Der Stop kommt charttechnisch vom Swing-Punkt.
+  # Einzige Bedingung ist, dass sich ueberhaupt ein Swing-Punkt findet.
+  stop_nachziehen: true       # Zu wenig Platz -> Stop enger ziehen statt ablehnen
+  stop_max_anteil: 1.0        # maximaler Anteil des Platzes, der zum Stop wird
   trailing_break_even: true   # Stop auf Break-even ab halbem Weg zum Ziel
   break_even_ab_anteil: 0.5
   gegensignal_ausstieg: true  # Ausstieg bei H4-Gegensignal

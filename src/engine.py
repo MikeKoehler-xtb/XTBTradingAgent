@@ -243,8 +243,8 @@ def backtest_instrument(
     cfg120 = cfg["regel120_risiko"]
     stop_art = cfg120.get("stop_art", "swing")
     stop_puffer = cfg120["stop_puffer_atr"]
-    min_stop_atr = float(cfg120.get("min_stop_atr", 0.5))
-    max_stop_atr = float(cfg120.get("max_stop_atr", 999.0))
+    stop_nachziehen = bool(cfg120.get("stop_nachziehen", True))
+    stop_max_anteil = float(cfg120.get("stop_max_anteil", 1.0))
     trailing = cfg["regel120_risiko"]["trailing_break_even"]
     be_anteil = cfg["regel120_risiko"]["break_even_ab_anteil"]
 
@@ -364,31 +364,44 @@ def backtest_instrument(
                         preis_stop, stop_name = stop_info
                         risiko_abstand = abs(kurs - preis_stop)
 
-                        # Sperren gegen absurde Stop-Abstaende
-                        if risiko_abstand < min_stop_atr * atr_wert:
-                            platz_ok = "nein_stop_zu_eng"
-                        elif risiko_abstand > max_stop_atr * atr_wert:
-                            platz_ok = "nein_stop_zu_weit"
-                        else:
-                            # Ziel: 2-facher Stop-Abstand, aber vor dem naechsten
-                            # Hindernis in Trade-Richtung.
+                        # Platz bis zum naechsten Hindernis in Trade-Richtung
+                        if naechstes is not None:
+                            puffer = atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"]
                             if richtung == "long":
-                                roh_ziel = kurs + cr_ziel * risiko_abstand
-                                grenze = naechstes[0] - atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"] if naechstes else roh_ziel
-                                ziel = min(roh_ziel, grenze)
-                                cr_ist = (ziel - kurs) / risiko_abstand
+                                platz_bis_hindernis = naechstes[0] - puffer - kurs
                             else:
-                                roh_ziel = kurs - cr_ziel * risiko_abstand
-                                grenze = naechstes[0] + atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"] if naechstes else roh_ziel
-                                ziel = max(roh_ziel, grenze)
-                                cr_ist = (kurs - ziel) / risiko_abstand
+                                platz_bis_hindernis = kurs - (naechstes[0] + puffer)
+                        else:
+                            platz_bis_hindernis = np.inf
 
-                            if cr_ist >= cr_min:
+                        # Charttechnischer Stop aus dem Swing-Punkt.
+                        # Reicht der Platz nicht fuer 1,5 CRV, wird der Stop
+                        # nachgezogen statt den Trade zu verwerfen.
+                        if risiko_abstand > 0 and platz_bis_hindernis > 0:
+                            if platz_bis_hindernis / risiko_abstand >= cr_min:
+                                stop = preis_stop
+                                ziel = (kurs + cr_ziel * risiko_abstand) if richtung == "long" \
+                                    else (kurs - cr_ziel * risiko_abstand)
+                            elif stop_nachziehen:
+                                # Stop so weit heranziehen, dass 1,5 CRV passen.
+                                neuer_abstand = platz_bis_hindernis / cr_min
+                                neuer_abstand *= stop_max_anteil
+                                stop = (kurs - neuer_abstand) if richtung == "long" \
+                                    else (kurs + neuer_abstand)
+                                risiko_abstand = neuer_abstand
+                                ziel = (kurs + cr_min * neuer_abstand) if richtung == "long" \
+                                    else (kurs - cr_min * neuer_abstand)
+                            else:
+                                stop = None
+
+                            if stop is not None and abs(kurs - stop) > 0:
+                                cr_ist = abs(ziel - kurs) / abs(kurs - stop)
                                 platz_ok = "ja"
                                 einstieg_ja = True
-                                stop = preis_stop
                             else:
                                 platz_ok = "nein_platz"
+                        else:
+                            platz_ok = "nein_platz"
 
                     if einstieg_ja:
                         # Basis fuer das 1-%-Risiko bestimmen

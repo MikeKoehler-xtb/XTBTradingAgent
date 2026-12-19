@@ -168,8 +168,9 @@ def main() -> int:
             aktiv.append(f"{name}={'an' if block['aktiv'] else 'aus'}")
     print("Regeln:      " + ", ".join(aktiv))
     print("Risiko:      1 % vom Depot, Basis " + str(cfg["konto"].get("risiko_basis")))
-    print("Stop:        " + str(cfg["regel120_risiko"].get("stop_art"))
-          + f" (min {cfg['regel120_risiko'].get('min_stop_atr')} ATR)")
+    _r120 = cfg["regel120_risiko"]
+    _nach = "Stop wird nachgezogen" if _r120.get("stop_nachziehen") else "kein Nachziehen"
+    print(f"Stop:        {_r120.get('stop_art')} am Swing-Punkt, {_nach}")
     print()
     print(f"Lade {len(instrumente)} Instrumente, {tage} Tage Historie ...")
     alle_status = []
