@@ -231,6 +231,8 @@ def backtest_instrument(
     trades: list[Trade] = []
     offener: Trade | None = None
     status_zeilen: list[dict] = []
+    # Diagnose: fuer jeden Kandidaten festhalten, warum kein Einstieg erfolgte.
+    diagnose_zeilen: list[dict] = []
 
     risiko = cfg["konto"]["risiko_pro_trade"]
     risiko_basis = str(cfg["konto"].get("risiko_basis", "jahresstart"))
@@ -336,6 +338,12 @@ def backtest_instrument(
             ausloeser = ausl_long if richtung == "long" else ausl_short
 
             if ausloeser:
+                diagnose: dict = {
+                    "zeit": zeit,
+                    "instrument": name,
+                    "richtung": richtung,
+                    "kurs": round(kurs, 5),
+                }
                 hindernisse = _hole_hindernisse(df_h4, df_d1, idx_h4)
                 naechstes = _naechstes_hindernis(hindernisse, kurs, richtung)
                 atr_wert = float(atr_h4.iloc[idx_h4]) if idx_h4 < len(atr_h4) else np.nan
@@ -412,6 +420,11 @@ def backtest_instrument(
                 else:
                     platz_ok = "nein_kein_hindernis"
 
+            if ausloeser:
+                diagnose["ergebnis"] = platz_ok
+                diagnose["pflicht"] = "ja"
+                diagnose_zeilen.append(diagnose)
+
         status_zeilen.append(
             {
                 "zeit": zeit,
@@ -434,4 +447,4 @@ def backtest_instrument(
             }
         )
 
-    return pd.DataFrame(status_zeilen), trades
+    return pd.DataFrame(status_zeilen), trades, pd.DataFrame(diagnose_zeilen)

@@ -12,7 +12,6 @@ abgeschlossen ist. Das passiert in engine.py ueber `shift(1)`.
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 
 import pandas as pd
@@ -108,16 +107,29 @@ def baue_zeitebenen(df_h1: pd.DataFrame) -> dict[str, pd.DataFrame]:
     }
 
 
-def lade_alle(instrumente: dict, tage: int, cache_ordner: Path | None = None,
-              pause_s: float = 1.0) -> dict[str, dict[str, pd.DataFrame]]:
-    """Laedt alle Instrumente und baut ihre Zeitebenen.
+def lade_mit_rueckfall(meta: dict, tage: int, cache_ordner: Path | None = None):
+    """Laedt einen Ticker, bei Misserfolg den Ersatz-Ticker.
 
-    Eine kleine Pause zwischen den Abrufen, damit Yahoo nicht drosselt.
+    Rueckgabe: (DataFrame, verwendeter_ticker, Hinweis)
+
+    Der Hinweis ist None, wenn der Hauptticker griff. Sonst nennt er den
+    Ersatz und den Grund, damit im Protokoll sichtbar ist, woher die
+    Kurse stammen.
     """
-    ergebnis: dict[str, dict[str, pd.DataFrame]] = {}
-    for name, meta in instrumente.items():
-        ticker = meta["yahoo"]
-        df_h1 = lade_h1(ticker, tage, cache_ordner)
-        ergebnis[name] = baue_zeitebenen(df_h1)
-        time.sleep(pause_s)
-    return ergebnis
+    haupt = meta["yahoo"]
+    try:
+        df = lade_h1(haupt, tage, cache_ordner)
+        if not df.empty:
+            return df, haupt, None
+        grund = "keine Daten"
+    except Exception as fehler:
+        grund = str(fehler)
+
+    ersatz = meta.get("yahoo_ersatz")
+    if not ersatz:
+        raise RuntimeError(f"{haupt}: {grund} und kein Ersatz-Ticker hinterlegt.")
+
+    df = lade_h1(ersatz, tage, cache_ordner)
+    if df.empty:
+        raise RuntimeError(f"{haupt} und {ersatz}: keine Daten.")
+    return df, ersatz, f"{haupt} nicht verfuegbar ({grund}), verwende {ersatz}"

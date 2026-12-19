@@ -18,12 +18,18 @@ from src import daten, engine, indicators as ind, regeln as rg
 
 
 def kuenstliche_kurse(n=6000, start=1.10, seed=7):
+    """Kurse mit klaren Schwingungen, damit Swing-Punkte entstehen.
+
+    Reines Rauschen erzeugt kaum Swing-Punkte, dann kann der Swing-Stop
+    nicht greifen. Deshalb eine ueberlagerte Welle mit deutlichen
+    Hochs und Tiefs.
+    """
     rng = np.random.default_rng(seed)
     idx = pd.date_range("2024-01-01", periods=n, freq="1h", tz="Europe/Berlin")
-    # Trend + Rauschen, damit die Indikatoren realistisch reagieren
-    drift = np.sin(np.linspace(0, 8, n)) * 0.0015
-    schock = rng.normal(0, 0.0008, n) + drift
-    kurs = start * np.cumprod(1 + schock)
+    welle = np.sin(np.linspace(0, 40 * np.pi, n)) * 0.02
+    trend = np.linspace(0, 0.05, n)
+    schock = rng.normal(0, 0.0006, n)
+    kurs = start + welle + trend + np.cumsum(schock) * 0.02
     hoch = kurs * (1 + np.abs(rng.normal(0, 0.0004, n)))
     tief = kurs * (1 - np.abs(rng.normal(0, 0.0004, n)))
     offen = np.concatenate([[start], kurs[:-1]])
@@ -54,8 +60,14 @@ def main() -> int:
                                     "teilweise_zaehlt": True},
         "regel110_platz": {"min_cr": 1.5, "ziel_cr": 2.0,
                            "abstand_vor_hindernis_atr": 0.25},
-        "regel120_risiko": {"stop_puffer_atr": 0.5, "trailing_break_even": True,
-                            "break_even_ab_anteil": 0.5, "gegensignal_ausstieg": True},
+        "regel120_risiko": {
+            "stop_art": "swing", "swing_links": 3, "swing_rechts": 3,
+            "swing_suche_max_kerzen": 60, "stop_puffer_atr": 0.15,
+            "min_stop_atr": 0.2, "max_stop_atr": 6.0,
+            "trailing_break_even": True, "break_even_ab_anteil": 0.5,
+            "gegensignal_ausstieg": True,
+        },
+        "charts": {"aktiv": False},
     }
 
     df_h1 = kuenstliche_kurse()
@@ -76,9 +88,10 @@ def main() -> int:
     if not z4.empty:
         print(z4.head(3).to_string())
 
-    tabelle, trades = engine.backtest_instrument(
+    tabelle, trades, diagnose = engine.backtest_instrument(
         "TEST", ebenen, cfg, 2500.0, z4, z1
     )
+    print("Diagnosezeilen:", len(diagnose))
     print("Statuszeilen:", len(tabelle))
     print("Spalten:", list(tabelle.columns))
     print("Trades:", len(trades))
@@ -93,6 +106,25 @@ def main() -> int:
     # Pruefen, dass die Ergebnisspalte existiert
     assert "einstieg" in tabelle.columns
     assert tabelle["pflicht_erfuellt"].sum() >= 0
+
+    # Verteilung der Ablehnungsgruende ausgeben
+    if not diagnose.empty:
+        print("\nAblehnungsgruende:")
+        print(diagnose["ergebnis"].value_counts().to_string())
+
+    # Charts pruefen, sofern Trades vorhanden sind
+    from src import charts
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        ok = 0
+        for i, t in enumerate(trades[:3]):
+            if charts.trade_chart(Path(tmp) / f"c{i}.png", "TEST",
+                                  ebenen["4h"], t, 60, cfg):
+                ok += 1
+        if trades:
+            charts.equity_chart(Path(tmp) / "eq.png", "TEST", trades, 2500.0)
+        print(f"Chart-Test: {ok} Trade-Charts erzeugt")
+
     print("OK")
     return 0
 

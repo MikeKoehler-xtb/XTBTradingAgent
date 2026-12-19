@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       tage:
-        description: "Historie in Tagen (Yahoo max. ~730)"
+        description: "Historie in Tagen (Yahoo erlaubt bei 1h max. 730)"
         required: false
-        default: "1130"
+        default: "720"
       instrumente:
         description: "Leer = alle. Sonst z. B. EURUSD GOLD"
         required: false

@@ -30,9 +30,27 @@ instrumente:
   US30:    { yahoo: "YM=F",     art: future }
   US500:   { yahoo: "ES=F",     art: future }
   SILVER:  { yahoo: "SI=F",     art: future }
-  DE40:    { yahoo: "^GDAXI",   art: index }
+  # DE40: Der Kassa-Index ^GDAXI laeuft nur 9:00-17:30 Uhr und weicht damit
+  # stark von den XTB-Handelszeiten ab. Zuerst wird der DAX-Future probiert,
+  # der rund 23 Stunden laeuft. Liefert Yahoo dort keine Stundendaten,
+  # faellt das Skript automatisch auf den Kassa-Index zurueck.
+  DE40:    { yahoo: "FDAX=F", yahoo_ersatz: "^GDAXI", art: index }
 
 ergebnis_ordner: ergebnisse
+
+# ---------------------------------------------------------------------------
+#  Grafische Ausgabe
+# ---------------------------------------------------------------------------
+charts:
+  aktiv: true
+  # Welche Trades bekommen ein Bild?
+  #   "alle"      = jeder Trade
+  #   "verlierer" = nur Verlust-Trades
+  #   "keine"
+  auswahl: "alle"
+  max_bilder: 40              # Obergrenze, damit es nicht zu viele werden
+  fenster_kerzen: 60          # Kerzen links und rechts um den Einstieg
+  equity_kurve: true          # Zusaetzlich eine Equity-Kurve je Instrument
 
 # ---------------------------------------------------------------------------
 #  Pflichtregeln

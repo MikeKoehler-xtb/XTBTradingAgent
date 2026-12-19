@@ -28,7 +28,7 @@ import yaml
 WURZEL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WURZEL))
 
-from src import VERSION, STAND, daten, engine, regeln as rg  # noqa: E402
+from src import VERSION, STAND, charts, daten, engine, regeln as rg  # noqa: E402
 
 
 def lade_config(pfad: Path) -> dict:
@@ -174,11 +174,15 @@ def main() -> int:
     print(f"Lade {len(instrumente)} Instrumente, {tage} Tage Historie ...")
     alle_status = []
     alle_trades: list = []
+    alle_diagnosen: list = []
+    alle_ebenen: dict = {}
     alle_zonen = {}
 
     for name, meta in instrumente.items():
         try:
-            df_h1 = daten.lade_h1(meta["yahoo"], tage, cache)
+            df_h1, ticker_verwendet, hinweis = daten.lade_mit_rueckfall(meta, tage, cache)
+            if hinweis:
+                print(f"  {name}: HINWEIS {hinweis}")
         except Exception as fehler:
             print(f"  {name}: Laden fehlgeschlagen ({fehler}) - wird uebersprungen.")
             continue
@@ -191,15 +195,21 @@ def main() -> int:
         zonen_h4 = rg.regel90_zonen(ebenen["4h"], cfg["regel90_zonen"])
         zonen_d1 = rg.regel90_zonen(ebenen["1d"], cfg["regel90_zonen"])
         alle_zonen[name] = {"h4": zonen_h4, "d1": zonen_d1}
+        alle_ebenen[name] = ebenen
 
         print(
-            f"  {name}: {len(ebenen['1h'])} H1-Kerzen, "
+            f"  {name}: {len(ebenen['1h'])} H1-Kerzen "
+            f"({ticker_verwendet}), "
             f"{len(zonen_h4)} Zonen H4, {len(zonen_d1)} Zonen D1"
         )
 
-        status, trades = engine.backtest_instrument(
+        status, trades, diagnose = engine.backtest_instrument(
             name, ebenen, cfg, startkapital, zonen_h4, zonen_d1
         )
+        if not diagnose.empty:
+            diagnose.insert(0, "version", VERSION)
+            diagnose.to_csv(ausgabe / f"diagnose_{name}.csv", index=False)
+            alle_diagnosen.append(diagnose)
         status.insert(0, "version", VERSION)
         status.to_csv(ausgabe / f"status_{name}.csv", index=False)
         alle_status.append(status)
@@ -238,6 +248,51 @@ def main() -> int:
         tdf.insert(0, "version", VERSION)
         tdf.to_csv(ausgabe / "trades.csv", index=False)
 
+    # Grafische Ausgabe
+    cfg_charts = cfg.get("charts", {})
+    if cfg_charts.get("aktiv", False) and alle_trades:
+        chart_ordner = ausgabe / "charts"
+        chart_ordner.mkdir(parents=True, exist_ok=True)
+        auswahl = str(cfg_charts.get("auswahl", "alle"))
+        grenze = int(cfg_charts.get("max_bilder", 40))
+        fenster = int(cfg_charts.get("fenster_kerzen", 60))
+        gezeichnet = 0
+
+        for trade in sorted(alle_trades, key=lambda t: t.einstieg_zeit):
+            if auswahl == "keine":
+                break
+            if auswahl == "verlierer" and trade.ergebnis >= 0:
+                continue
+            if gezeichnet >= grenze:
+                print(f"  Chart-Grenze von {grenze} erreicht.")
+                break
+            gezeichnet += 1
+            ziel_pfad = chart_ordner / (
+                f"trade_{trade.instrument}_{gezeichnet:03d}.png"
+            )
+            try:
+                if charts.trade_chart(
+                    ziel_pfad, trade.instrument, alle_ebenen[trade.instrument]["4h"],
+                    trade, fenster, cfg,
+                ):
+                    pass
+            except Exception as fehler:
+                print(f"  Chart fuer {trade.instrument} fehlgeschlagen: {fehler}")
+
+        if cfg_charts.get("equity_kurve", True):
+            for name in {t.instrument for t in alle_trades}:
+                ziel_pfad = chart_ordner / f"equity_{name}.png"
+                try:
+                    charts.equity_chart(
+                        ziel_pfad, name,
+                        [t for t in alle_trades if t.instrument == name],
+                        startkapital,
+                    )
+                except Exception as fehler:
+                    print(f"  Equity-Kurve fuer {name} fehlgeschlagen: {fehler}")
+
+        print(f"  {gezeichnet} Trade-Charts in {chart_ordner}")
+
     # Kennzahlen je Instrument und gesamt
     zeilen = []
     for name in {t.instrument for t in alle_trades}:
@@ -247,6 +302,20 @@ def main() -> int:
     kz = pd.DataFrame(zeilen)
     kz.insert(0, "version", VERSION)
     kz.to_csv(ausgabe / "kennzahlen.csv", index=False)
+
+    # Diagnose: warum kein Einstieg erfolgte
+    if alle_diagnosen:
+        dg = pd.concat(alle_diagnosen, ignore_index=True)
+        dg.to_csv(ausgabe / "diagnose_gesamt.csv", index=False)
+        verteilung = (
+            dg["ergebnis"].value_counts().rename_axis("grund").reset_index(name="anzahl")
+        )
+        verteilung["anteil_prozent"] = (
+            verteilung["anzahl"] / len(dg) * 100.0
+        ).round(2)
+        print()
+        print("Warum kein Einstieg erfolgte (Kandidaten mit Ausloeser):")
+        print(verteilung.to_string(index=False))
 
     # Trefferquoten der Regeln
     tq = regel_trefferquoten(gesamt_status)
