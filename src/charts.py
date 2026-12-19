@@ -133,6 +133,11 @@ def trade_chart(
     ax_rsi.set_ylabel("RSI")
     ax_rsi.set_xlabel("Kerzen (H4)")
 
+    # Senkrechte Markierung am Einstieg, ueber alle vier Bereiche,
+    # damit der Moment des Einstiegs in jedem Panel ablesbar ist.
+    for _ax in (ax_kurs, ax_macd, ax_stoch, ax_rsi):
+        _ax.axvline(pos_ein, color="#0055cc", linewidth=1.2, linestyle="--", alpha=0.8)
+
     ergebnis = getattr(trade, "ergebnis", 0.0)
     crv = getattr(trade, "crv", 0.0)
     ax_kurs.set_title(

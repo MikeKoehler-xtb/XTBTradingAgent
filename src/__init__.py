@@ -2,5 +2,5 @@
 
 # Diese Version wird bei jedem Lauf ausgegeben und in jede Ergebnisdatei
 # geschrieben. Damit laesst sich pruefen, welche Fassung gerade laeuft.
-VERSION = "0.6.1"
+VERSION = "0.6.3"
 STAND = "2025-05-01"

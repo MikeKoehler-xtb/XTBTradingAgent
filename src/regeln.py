@@ -97,27 +97,24 @@ def regel20_macd(df_h4: pd.DataFrame, cfg: dict) -> tuple[pd.Series, pd.Series]:
     m = ind.macd(df_h4["close"], cfg["fast"], cfg["slow"], cfg["signal"])["hist"]
     auf = m.diff() > 0          # Balken waechst
     ab = m.diff() < 0           # Balken schrumpft
-    verzoegerung = int(cfg.get("min_balken_aufbau", 1))
 
-    # Wechsel aufwaerts: vorher mindestens `verzoegerung` Kerzen abwaerts, jetzt auf.
+    # Reiner Richtungswechsel: von abbauend auf aufbauend bzw. umgekehrt.
+    # Kein Farbwechsel, kein Nulllinienuebertritt. Der Wechsel ist nur der
+    # Trigger, nach Einstiegen zu suchen.
     wechsel_auf = auf & (~auf.shift(1).fillna(False))
     wechsel_ab = ab & (~ab.shift(1).fillna(False))
 
-    if verzoegerung > 1:
-        # Vor dem Wechsel muss es mindestens `verzoegerung` Gegenbewegungen geben.
-        vorher_ab = ~auf
-        vorher_auf = ~ab
-        wechsel_auf = wechsel_auf & (vorher_ab.shift(1).rolling(verzoegerung).sum() == verzoegerung)
-        wechsel_ab = wechsel_ab & (vorher_auf.shift(1).rolling(verzoegerung).sum() == verzoegerung)
+    # Gueltigkeit: nur die naechsten `gueltigkeit_kerzen` H4-Kerzen.
+    # Folgt in dieser Zeit kein H1-Signal, war der Trigger nicht stark genug.
+    kerzen = int(cfg.get("gueltigkeit_kerzen", 3))
 
-    moment_long = _dauerhaft_gueltig(
-        _verzoegere(wechsel_auf.astype(float), 1),
-        _verzoegere(auf.astype(float) * 2 - 1, 1),
-    )
-    moment_short = _dauerhaft_gueltig(
-        _verzoegere(wechsel_ab.astype(float), 1),
-        _verzoegere(ab.astype(float) * 2 - 1, 1),
-    )
+    def _befristet(signal: pd.Series) -> pd.Series:
+        s = _verzoegere(signal.astype(float), 1)
+        # Ab dem Signal fuer `kerzen` H4-Kerzen gueltig.
+        return s.rolling(kerzen, min_periods=1).max()
+
+    moment_long = _befristet(wechsel_auf)
+    moment_short = _befristet(wechsel_ab)
     return moment_long, moment_short
 
 

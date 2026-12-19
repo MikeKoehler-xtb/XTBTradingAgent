@@ -66,11 +66,11 @@ regel20_macd_h4:
   slow: 26
   signal: 9
   zeitebene: "4h"
-  # Histogramm dreht in Trendrichtung; 1 = ein drehender Balken genuegt
-  min_balken_aufbau: 1
-  # Gueltigkeit: solange das Histogramm weiter in Trendrichtung laeuft
-  gueltigkeit: "bis_dreht"
-  max_kerzen_gueltig: null    # null = unbegrenzt, sonst z. B. 10
+  # Richtungswechsel im H4 ist der Trigger. Kein Farbwechsel noetig -
+  # den liefert der H1-MACD als Bestaetigung (Regel 60).
+  # Gueltigkeit: nur die naechsten H4-Kerzen. Folgt in dieser Zeit kein
+  # H1-Signal, gilt der Trigger als zu schwach.
+  gueltigkeit_kerzen: 3       # 3 H4-Kerzen = 12 Stunden
 
 regel30_stoch_h4:
   aktiv: true
