@@ -1,0 +1,14 @@
+version,zeit,instrument,richtung,kurs,ergebnis,pflicht
+0.5.0,2025-01-21 19:00:00+01:00,OIL,long,79.11,nein_stop_zu_weit,ja
+0.5.0,2025-01-24 03:00:00+01:00,OIL,long,78.05,nein_platz,ja
+0.5.0,2025-01-24 06:00:00+01:00,OIL,long,78.24,nein_platz,ja
+0.5.0,2025-01-27 14:00:00+01:00,OIL,long,76.95,nein_stop_zu_eng,ja
+0.5.0,2026-04-13 14:00:00+02:00,OIL,long,102.33,nein_stop_zu_weit,ja
+0.5.0,2026-05-21 19:00:00+02:00,OIL,long,106.39,nein_platz,ja
+0.5.0,2026-05-22 00:00:00+02:00,OIL,long,104.52,nein_platz,ja
+0.5.0,2026-05-22 01:00:00+02:00,OIL,long,104.64,nein_platz,ja
+0.5.0,2026-05-22 02:00:00+02:00,OIL,long,104.65,nein_platz,ja
+0.5.0,2026-05-22 03:00:00+02:00,OIL,long,104.8,nein_platz,ja
+0.5.0,2026-05-22 14:00:00+02:00,OIL,long,104.54,nein_platz,ja
+0.5.0,2026-05-22 15:00:00+02:00,OIL,long,103.0,nein_platz,ja
+0.5.0,2026-07-30 03:00:00+02:00,OIL,long,89.87,nein_platz,ja
