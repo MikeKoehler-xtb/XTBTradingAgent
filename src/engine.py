@@ -192,6 +192,14 @@ def backtest_instrument(
     ausl_long_h1, ausl_short_h1 = rg.regel60_ausloeser(df_h1, cfg["regel60_ausloeser_h1"])
 
     d1_long, d1_short = rg.regel80_d1_emas(df_d1, cfg["regel80_d1_ema_unterstuetzung"])
+    # Stochastik-Werte fuer die Zonenpruefung im Moment des Einstiegs (Regel 30)
+    _stoch = ind.stochastic(
+        df_h4,
+        cfg["regel30_stoch_h4"]["k_periode"],
+        cfg["regel30_stoch_h4"]["k_glaettung"],
+        cfg["regel30_stoch_h4"]["d_periode"],
+    )
+    _stoch_d = _stoch["d"]
     r100_h4 = rg.regel100_ema_richtung(df_h4, cfg["regel100_ema_ausrichtung"])
     r100_d1 = rg.regel100_ema_richtung(df_d1, cfg["regel100_ema_ausrichtung"])
 
@@ -219,6 +227,11 @@ def backtest_instrument(
 
     # H1 auf H4 abbilden, um die Hindernisse zu kennen
     h4_start = df_h4.index
+    # %D der jeweils letzten abgeschlossenen H4-Kerze, auf die H1-Kerzen gelegt.
+    # Verzoegert, damit der Wert der laufenden H4-Kerze nicht vorweggenommen wird.
+    _stoch_d_h4 = _stoch_d.shift(1)
+    stoch_d_auf_h1 = auf_h1(_stoch_d_h4, df_h4.index)
+
     _pos_h4 = pd.Series(range(len(h4_start)), index=h4_start)
     _stellen = _pos_h4.index.searchsorted(pd.DatetimeIndex(idx), side="right") - 1
     h1_zu_h4 = pd.Series(
@@ -303,8 +316,16 @@ def backtest_instrument(
         moeglich_short = (t_d1.iloc[i] < 0)
         richtung_moeglich = "long" if moeglich_long else ("short" if moeglich_short else "-")
 
-        pf_long = moeglich_long and m_long.iloc[i] > 0 and s_long.iloc[i] > 0 and r_long.iloc[i] > 0
-        pf_short = moeglich_short and m_short.iloc[i] > 0 and s_short.iloc[i] > 0 and r_short.iloc[i] > 0
+        # Regel 30: Die Zone muss IM MOMENT DES EINSTIEGS passen.
+        # Long nur, wenn %D unter der Untergrenze liegt, Short nur darueber.
+        _d_jetzt = float(stoch_d_auf_h1.iloc[i]) if np.isfinite(stoch_d_auf_h1.iloc[i]) else np.nan
+        zone_long_ok = np.isfinite(_d_jetzt) and _d_jetzt < cfg["regel30_stoch_h4"]["untergrenze"]
+        zone_short_ok = np.isfinite(_d_jetzt) and _d_jetzt > cfg["regel30_stoch_h4"]["obergrenze"]
+
+        pf_long = (moeglich_long and m_long.iloc[i] > 0 and s_long.iloc[i] > 0
+                   and r_long.iloc[i] > 0 and zone_long_ok)
+        pf_short = (moeglich_short and m_short.iloc[i] > 0 and s_short.iloc[i] > 0
+                    and r_short.iloc[i] > 0 and zone_short_ok)
 
         ausl_long = a_long.iloc[i] > 0
         ausl_short = a_short.iloc[i] > 0
