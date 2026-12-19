@@ -1,0 +1,65 @@
+name: Backtest
+
+# Startet den Backtest per Knopfdruck oder automatisch jeden Werktag.
+on:
+  workflow_dispatch:
+    inputs:
+      tage:
+        description: "Historie in Tagen (Yahoo erlaubt bei 1h max. 730)"
+        required: false
+        default: "720"
+      instrumente:
+        description: "Leer = alle. Sonst z. B. EURUSD GOLD"
+        required: false
+        default: ""
+  schedule:
+    # Werktags um 08:15 UTC = 09:15 bzw. 10:15 deutscher Zeit
+    - cron: "15 8 * * 1-5"
+
+permissions:
+  contents: write
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v4
+
+      - name: Python einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Abhaengigkeiten installieren
+        run: pip install -r requirements.txt
+
+      - name: Backtest ausfuehren
+        run: |
+          ARGS=""
+          if [ -n "${{ github.event.inputs.tage }}" ]; then
+            ARGS="$ARGS --tage ${{ github.event.inputs.tage }}"
+          fi
+          if [ -n "${{ github.event.inputs.instrumente }}" ]; then
+            ARGS="$ARGS --instrumente ${{ github.event.inputs.instrumente }}"
+          fi
+          python scripts/run.py $ARGS
+
+      - name: Ergebnisse als Download bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: backtest-ergebnisse
+          path: ergebnisse/
+          retention-days: 30
+
+      - name: Ergebnisse ins Repo schreiben
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add ergebnisse/ || true
+          git commit -m "Backtest-Ergebnisse $(date -u +%Y-%m-%d)" || echo "Keine Aenderungen"
+          git push || echo "Push uebersprungen"

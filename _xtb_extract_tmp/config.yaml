@@ -1,0 +1,150 @@
+# ============================================================================
+#  XTB Trading Agent - Konfiguration
+#  Alle Parameter der Strategie stehen hier. Der Code muss nicht angefasst
+#  werden, um etwas zu verstellen.
+# ============================================================================
+
+konto:
+  startkapital: 2500        # EUR
+  risiko_pro_trade: 0.01    # 1 % des Depots pro Trade
+  # Basis fuer das 1-%-Risiko:
+  #   "jahresstart" = 1 % des Depotwerts zu Beginn des jeweiligen Jahres
+  #   "startwert"   = 1 % des festen Startwerts (immer 25 EUR bei 2500)
+  #   "laufend"     = 1 % des aktuellen Kontostands nach jedem Trade
+  risiko_basis: "jahresstart"
+  max_positionen_pro_instrument: 1
+
+zeitraum:
+  # HARTES LIMIT: Yahoo liefert bei 1h-Kerzen hoechstens 730 Tage.
+  # Wird mehr angefragt, lehnt Yahoo den kompletten Abruf ab.
+  # 720 statt 730, damit Zeitzone und Abrufzeitpunkt nicht dagegenlaufen.
+  max_tage: 720
+
+zeitzone: Europe/Berlin        # Kerzenschnitt wie in xStation
+
+instrumente:
+  EURUSD:  { yahoo: "EURUSD=X", art: forex }
+  OIL:     { yahoo: "BZ=F",     art: future }
+  US100:   { yahoo: "NQ=F",     art: future }
+  GOLD:    { yahoo: "GC=F",     art: future }
+  US30:    { yahoo: "YM=F",     art: future }
+  US500:   { yahoo: "ES=F",     art: future }
+  SILVER:  { yahoo: "SI=F",     art: future }
+  # DE40: Der Kassa-Index ^GDAXI laeuft nur 9:00-17:30 Uhr und weicht damit
+  # stark von den XTB-Handelszeiten ab. Zuerst wird der DAX-Future probiert,
+  # der rund 23 Stunden laeuft. Liefert Yahoo dort keine Stundendaten,
+  # faellt das Skript automatisch auf den Kassa-Index zurueck.
+  DE40:    { yahoo: "FDAX=F", yahoo_ersatz: "^GDAXI", art: index }
+
+ergebnis_ordner: ergebnisse
+
+# ---------------------------------------------------------------------------
+#  Grafische Ausgabe
+# ---------------------------------------------------------------------------
+charts:
+  aktiv: true
+  # Welche Trades bekommen ein Bild?
+  #   "alle"      = jeder Trade
+  #   "verlierer" = nur Verlust-Trades
+  #   "keine"
+  auswahl: "alle"
+  max_bilder: 40              # Obergrenze, damit es nicht zu viele werden
+  fenster_kerzen: 60          # Kerzen links und rechts um den Einstieg
+  equity_kurve: true          # Zusaetzlich eine Equity-Kurve je Instrument
+
+# ---------------------------------------------------------------------------
+#  Pflichtregeln
+# ---------------------------------------------------------------------------
+regel10_trend:
+  aktiv: true
+  ema_laenge: 200             # D1-EMA auf Schlusskurse
+  zeitebene: "1d"
+
+regel20_macd_h4:
+  aktiv: true
+  fast: 12
+  slow: 26
+  signal: 9
+  zeitebene: "4h"
+  # Histogramm dreht in Trendrichtung; 1 = ein drehender Balken genuegt
+  min_balken_aufbau: 1
+  # Gueltigkeit: solange das Histogramm weiter in Trendrichtung laeuft
+  gueltigkeit: "bis_dreht"
+  max_kerzen_gueltig: null    # null = unbegrenzt, sonst z. B. 10
+
+regel30_stoch_h4:
+  aktiv: true
+  k_periode: 15
+  k_glaettung: 3
+  d_periode: 3
+  zeitebene: "4h"
+  obergrenze: 70              # Short nur, wenn %D darueber kreuzt
+  untergrenze: 30             # Long nur, wenn %D darunter kreuzt
+  beide_linien_in_zone: false # false = %D ist massgeblich
+  gueltigkeit: "bis_dreht"
+
+regel40_rsi_h4:
+  aktiv: true
+  laenge: 14
+  zeitebene: "4h"
+  steilheit_punkte: 6         # Uebersetzung der "45 Grad"
+  steilheit_kerzen: 2
+  zone_aktiv: false           # sekundaer, daher vorerst aus
+  gueltigkeit: "bis_dreht"
+
+regel60_ausloeser_h1:
+  aktiv: true
+  fast: 12
+  slow: 26
+  signal: 9
+  zeitebene: "1h"
+  kurz_davor_aktiv: true      # Variante b) kurz vor der Kreuzung
+  kurz_davor_kerzen: 2
+
+regel110_platz:
+  aktiv: true
+  min_cr: 1.5                 # mindestens 1,5-facher Stop-Abstand Platz
+  ziel_cr: 2.0                # angestrebtes Chance-Risiko-Verhaeltnis
+  abstand_vor_hindernis_atr: 0.25
+
+regel120_risiko:
+  # Stop am letzten bestaetigten Swing-Punkt im H4 (charttechnisch),
+  # auf der Gegenseite des Einstiegs, plus Puffer.
+  stop_art: "swing"           # "swing" oder "atr"
+  swing_links: 5              # Fenster zur Erkennung der Swing-Punkte
+  swing_rechts: 5
+  swing_suche_max_kerzen: 60  # wie weit zurueck das letzte Swing-Tief gesucht wird
+  stop_puffer_atr: 0.25       # Puffer hinter dem Swing-Punkt, in H4-ATR
+  # Keine ATR-Sperren mehr: Der Stop kommt charttechnisch vom Swing-Punkt.
+  # Einzige Bedingung ist, dass sich ueberhaupt ein Swing-Punkt findet.
+  stop_nachziehen: true       # Zu wenig Platz -> Stop enger ziehen statt ablehnen
+  stop_max_anteil: 1.0        # maximaler Anteil des Platzes, der zum Stop wird
+  trailing_break_even: true   # Stop auf Break-even ab halbem Weg zum Ziel
+  break_even_ab_anteil: 0.5
+  gegensignal_ausstieg: true  # Ausstieg bei H4-Gegensignal
+
+# ---------------------------------------------------------------------------
+#  Optionale Verstaerkungen
+# ---------------------------------------------------------------------------
+regel80_d1_ema_unterstuetzung:
+  aktiv: true
+  ema_laengen: [50, 200]
+  naehe_prozent: 1.0
+  eine_zeitebene_reicht: true
+
+regel90_zonen:
+  aktiv: true
+  zeitebenen: ["4h", "1d"]    # getrennt berechnet und getrennt ausgewiesen
+  swing_links: 5
+  swing_rechts: 5
+  min_beruehrungen: 3
+  min_abstand_kerzen: 10
+  zonenbreite_atr: 0.5
+  naehe_prozent: 1.0
+
+regel100_ema_ausrichtung:
+  aktiv: true
+  zeitebenen: ["4h", "1d"]
+  ema_laengen: [20, 50, 100]
+  steigungs_kerzen: 5
+  teilweise_zaehlt: true      # Abstufung: Anzahl erfuellter Bedingungen im Signal
