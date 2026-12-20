@@ -205,19 +205,12 @@ def baue_handel(
     if risiko_abstand < min_abstand:
         return None, "nein_stop_zu_eng"
 
-    # Schritt 4: Ziel
+    # Schritt 4: Ziel = cr_ziel mal Stop-Abstand, in Trade-Richtung.
+    # Keine Kappung an Hindernissen: der Abstand zaehlt, nicht der Chart.
     if richtung == "long":
-        roh_ziel = kurs + cr_ziel * risiko_abstand
-        grenze = (naechstes[0] - atr_wert * puffer_atr) if naechstes is not None else roh_ziel
-        ziel = min(roh_ziel, grenze)
-        if ziel <= kurs + risiko_abstand * 0.0:
-            return None, "nein_ziel_falsch"
+        ziel = kurs + cr_ziel * risiko_abstand
     else:
-        roh_ziel = kurs - cr_ziel * risiko_abstand
-        grenze = (naechstes[0] + atr_wert * puffer_atr) if naechstes is not None else roh_ziel
-        ziel = max(roh_ziel, grenze)
-        if ziel >= kurs:
-            return None, "nein_ziel_falsch"
+        ziel = kurs - cr_ziel * risiko_abstand
 
     cr_ist = abs(ziel - kurs) / risiko_abstand
     return {

@@ -176,10 +176,23 @@ def main_pruefung() -> int:
     groesse = 25.0 / h["risiko_abstand"]
     pruefe("Stueckzahl bleibt begrenzt", groesse <= 50.0)
 
-    # Ziel wird vom Hindernis gekappt
-    h, g = baue_handel(100.0, "long", 95.0, 0.5, 2.0, (104.0, "EMA"), 1.0, 0.25)
-    pruefe("Ziel vor dem Hindernis", h and h["ziel"] <= 104.0)
-    pruefe("CRV nach Kappung kleiner", h and h["crv"] < 2.0)
+    # Ziel = 1,5-facher Stop-Abstand, unabhaengig vom Hindernis
+    h, g = baue_handel(100.0, "long", 95.0, 0.5, 1.5, None, 1.0, 0.25)
+    pruefe("long Ziel = 107,5", h and abs(h["ziel"] - 107.5) < 1e-9)
+    pruefe("long CRV = 1,5", h and abs(h["crv"] - 1.5) < 1e-9)
+
+    h, g = baue_handel(100.0, "short", 105.0, 0.5, 1.5, None, 1.0, 0.25)
+    pruefe("short Ziel = 92,5", h and abs(h["ziel"] - 92.5) < 1e-9)
+    pruefe("short CRV = 1,5", h and abs(h["crv"] - 1.5) < 1e-9)
+
+    # Ein Hindernis darf das Ziel NICHT mehr kappen
+    h, g = baue_handel(100.0, "long", 95.0, 0.5, 1.5, (101.0, "EMA"), 1.0, 0.25)
+    pruefe("Hindernis kappt das Ziel nicht", h and abs(h["ziel"] - 107.5) < 1e-9)
+
+    # Mindestabstand: kein Trade mit absurdem Stop
+    h, g = baue_handel(100.0, "long", 99.999, 0.5, 1.5, None, 1.0, 0.25)
+    pruefe("Stop hat Mindestabstand", h and h["risiko_abstand"] >= 0.5)
+    pruefe("CRV bleibt 1,5", h and abs(h["crv"] - 1.5) < 1e-9)
 
     print(f"Pruefung Handelslogik: {'OK' if fehler == 0 else str(fehler) + ' Fehler'}")
     return fehler
