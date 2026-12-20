@@ -1,3 +1,0 @@
-version,zeit,instrument,richtung,kurs,ergebnis,pflicht
-0.8.0,2025-03-24 14:00:00+01:00,EURUSD,long,1.08319,knapp,ja
-0.8.0,2026-05-19 04:00:00+02:00,EURUSD,long,1.16482,nein_ziel_falsch,ja

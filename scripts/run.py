@@ -137,6 +137,8 @@ def main() -> int:
     ap.add_argument("--tage", type=int, default=None, help="Historie in Tagen")
     ap.add_argument("--instrumente", nargs="*", default=None)
     ap.add_argument("--nur-signale", action="store_true")
+    ap.add_argument("--daten-aktualisieren", action="store_true",
+                    help="Kurse neu von Yahoo holen und die Dateien ueberschreiben")
     args = ap.parse_args()
 
     print("=" * 66)
@@ -160,7 +162,10 @@ def main() -> int:
 
     ausgabe = WURZEL / cfg["ergebnis_ordner"]
     ausgabe.mkdir(parents=True, exist_ok=True)
-    cache = WURZEL / ".cache"
+    daten_cfg = cfg.get("daten", {})
+    cache = WURZEL / str(daten_cfg.get("ordner", "daten"))
+    # Schalter: Kommandozeile gewinnt, sonst die Konfiguration. Standard aus.
+    aktualisieren = bool(args.daten_aktualisieren) or bool(daten_cfg.get("aktualisieren", False))
 
     aktiv = []
     for name, block in cfg.items():
@@ -172,6 +177,9 @@ def main() -> int:
     print("Stop:        charttechnisch am Swing-Punkt, "
           f"Mindestabstand {_r120.get('min_stop_abstand_rel')} vom Kurs")
     print()
+    print("Kursdaten:   " + ("NEU LADEN von Yahoo" if aktualisieren
+                              else f"aus {cache.name}/ (fehlende werden nachgeladen)"))
+    print()
     print(f"Lade {len(instrumente)} Instrumente, {tage} Tage Historie ...")
     alle_status = []
     alle_trades: list = []
@@ -181,9 +189,13 @@ def main() -> int:
 
     for name, meta in instrumente.items():
         try:
-            df_h1, ticker_verwendet, hinweis = daten.lade_mit_rueckfall(meta, tage, cache)
+            df_h1, ticker_verwendet, hinweis = daten.lade_mit_rueckfall(
+                meta, tage, cache, aktualisieren
+            )
             if hinweis:
                 print(f"  {name}: HINWEIS {hinweis}")
+            if aktualisieren:
+                print(f"  {name}: Daten neu geladen und gespeichert")
         except Exception as fehler:
             print(f"  {name}: Laden fehlgeschlagen ({fehler}) - wird uebersprungen.")
             continue

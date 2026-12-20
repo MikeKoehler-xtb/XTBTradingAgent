@@ -12,6 +12,11 @@ on:
         description: "Leer = alle. Sonst z. B. EURUSD GOLD"
         required: false
         default: ""
+      daten_aktualisieren:
+        description: "Kurse neu von Yahoo holen (Standard: nein)"
+        type: boolean
+        required: false
+        default: false
   schedule:
     # Werktags um 08:15 UTC = 09:15 bzw. 10:15 deutscher Zeit
     - cron: "15 8 * * 1-5"
@@ -43,6 +48,9 @@ jobs:
           if [ -n "${{ github.event.inputs.tage }}" ]; then
             ARGS="$ARGS --tage ${{ github.event.inputs.tage }}"
           fi
+          if [ "${{ github.event.inputs.daten_aktualisieren }}" = "true" ]; then
+            ARGS="$ARGS --daten-aktualisieren"
+          fi
           if [ -n "${{ github.event.inputs.instrumente }}" ]; then
             ARGS="$ARGS --instrumente ${{ github.event.inputs.instrumente }}"
           fi
@@ -60,6 +68,6 @@ jobs:
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add ergebnisse/ || true
+          git add ergebnisse/ daten/ || true
           git commit -m "Backtest-Ergebnisse $(date -u +%Y-%m-%d)" || echo "Keine Aenderungen"
           git push || echo "Push uebersprungen"

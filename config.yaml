@@ -39,6 +39,17 @@ instrumente:
 ergebnis_ordner: ergebnisse
 
 # ---------------------------------------------------------------------------
+#  Kursdaten
+# ---------------------------------------------------------------------------
+daten:
+  # Ordner im Repository, in dem die geladenen Kurse liegen.
+  ordner: daten
+  # false = Kurse aus dem Ordner nehmen und nur fehlende nachladen.
+  # true  = alles neu von Yahoo holen und die Dateien ueberschreiben.
+  # Das ist bewusst NICHT der Standard, damit Laeufe schnell bleiben.
+  aktualisieren: false
+
+# ---------------------------------------------------------------------------
 #  Grafische Ausgabe
 # ---------------------------------------------------------------------------
 charts:

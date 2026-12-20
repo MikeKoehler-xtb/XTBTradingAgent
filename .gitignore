@@ -1,5 +1,6 @@
 __pycache__/
 *.pyc
-.cache/
 .venv/
 venv/
+# Der Ordner daten/ wird bewusst mitversioniert: dort liegen die
+# geladenen Kursdaten, damit sie nicht bei jedem Lauf neu geholt werden.

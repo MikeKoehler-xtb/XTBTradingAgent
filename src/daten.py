@@ -19,12 +19,28 @@ import pandas as pd
 AUSGABE_SPALTEN = ["open", "high", "low", "close"]
 
 
-def lade_h1(ticker: str, tage: int, cache_ordner: Path | None = None) -> pd.DataFrame:
+def _dateiname(ticker: str) -> str:
+    """Dateiname fuer eine Kursdatei. Sonderzeichen werden ersetzt."""
+    sicher = ticker.replace("=", "_").replace("^", "_").replace("/", "_")
+    return f"{sicher}.csv"
+
+
+def lade_h1(
+    ticker: str,
+    tage: int,
+    cache_ordner: Path | None = None,
+    aktualisieren: bool = False,
+) -> pd.DataFrame:
     """Laedt 1h-Kerzen fuer einen Yahoo-Ticker.
 
     `tage` ist die gewuenschte Historie in Tagen. Yahoo liefert bei 1h
     hoechstens etwa 730 Tage. Wird der Zeitraum groesser angefragt,
     liefert Yahoo trotzdem nur diesen Bereich.
+
+    `cache_ordner` ist der Ordner mit den gespeicherten Kursdateien.
+    Liegt dort eine Datei, wird sie verwendet und Yahoo gar nicht gefragt.
+    Nur mit `aktualisieren=True` werden die Daten neu geholt und die
+    Datei ueberschrieben.
     """
     import yfinance as yf  # erst hier, damit Tests ohne Installation laufen
 
@@ -33,11 +49,12 @@ def lade_h1(ticker: str, tage: int, cache_ordner: Path | None = None) -> pd.Data
     if tage > 730:
         tage = 730
 
+    datei = None
     if cache_ordner is not None:
         cache_ordner.mkdir(parents=True, exist_ok=True)
-        datei = cache_ordner / f"{ticker.replace('=', '_').replace('^', '_')}.parquet"
-        if datei.exists():
-            df = pd.read_parquet(datei)
+        datei = cache_ordner / _dateiname(ticker)
+        if datei.exists() and not aktualisieren:
+            df = pd.read_csv(datei, index_col=0, parse_dates=True)
             if not df.empty:
                 return df
 
@@ -70,13 +87,8 @@ def lade_h1(ticker: str, tage: int, cache_ordner: Path | None = None) -> pd.Data
     # In die Handelszeitzone bringen, dann Kerzengrenzen korrekt bilden.
     df = df.tz_convert("Europe/Berlin").dropna()
 
-    if cache_ordner is not None:
-        datei = cache_ordner / f"{ticker.replace('=', '_').replace('^', '_')}.parquet"
-        try:
-            df.to_parquet(datei)
-        except Exception:
-            # Cache ist optional. Wenn parquet fehlt, laeuft alles weiter.
-            pass
+    if datei is not None:
+        df.to_csv(datei)
 
     return df
 
@@ -107,7 +119,8 @@ def baue_zeitebenen(df_h1: pd.DataFrame) -> dict[str, pd.DataFrame]:
     }
 
 
-def lade_mit_rueckfall(meta: dict, tage: int, cache_ordner: Path | None = None):
+def lade_mit_rueckfall(meta: dict, tage: int, cache_ordner: Path | None = None,
+                       aktualisieren: bool = False):
     """Laedt einen Ticker, bei Misserfolg den Ersatz-Ticker.
 
     Rueckgabe: (DataFrame, verwendeter_ticker, Hinweis)
@@ -118,7 +131,7 @@ def lade_mit_rueckfall(meta: dict, tage: int, cache_ordner: Path | None = None):
     """
     haupt = meta["yahoo"]
     try:
-        df = lade_h1(haupt, tage, cache_ordner)
+        df = lade_h1(haupt, tage, cache_ordner, aktualisieren)
         if not df.empty:
             return df, haupt, None
         grund = "keine Daten"
@@ -129,7 +142,7 @@ def lade_mit_rueckfall(meta: dict, tage: int, cache_ordner: Path | None = None):
     if not ersatz:
         raise RuntimeError(f"{haupt}: {grund} und kein Ersatz-Ticker hinterlegt.")
 
-    df = lade_h1(ersatz, tage, cache_ordner)
+    df = lade_h1(ersatz, tage, cache_ordner, aktualisieren)
     if df.empty:
         raise RuntimeError(f"{haupt} und {ersatz}: keine Daten.")
     return df, ersatz, f"{haupt} nicht verfuegbar ({grund}), verwende {ersatz}"
