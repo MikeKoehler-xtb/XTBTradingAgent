@@ -1,0 +1,9 @@
+version,zeit,instrument,richtung,kurs,ergebnis,pflicht
+0.8.6,2024-11-18 00:00:00+00:00,US100,long,20567.5,nein_kein_stop,ja
+0.8.6,2025-02-24 04:00:00+00:00,US100,long,21788.5,nein_kein_stop,ja
+0.8.6,2025-02-24 05:00:00+00:00,US100,long,21776.0,nein_kein_stop,ja
+0.8.6,2026-01-02 15:00:00+00:00,US100,long,25733.75,nein_kein_stop,ja
+0.8.6,2026-06-08 04:00:00+00:00,US100,long,29212.5,nein_kein_stop,ja
+0.8.6,2026-06-08 05:00:00+00:00,US100,long,29089.75,nein_kein_stop,ja
+0.8.6,2026-10-19 00:00:00+00:00,US100,long,29629.25,nein_groesse_unplausibel,ja
+0.8.6,2026-10-19 02:00:00+00:00,US100,long,29681.5,nein_groesse_unplausibel,ja
