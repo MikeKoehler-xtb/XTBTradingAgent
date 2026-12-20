@@ -54,9 +54,19 @@ def lade_h1(
         cache_ordner.mkdir(parents=True, exist_ok=True)
         datei = cache_ordner / _dateiname(ticker)
         if datei.exists() and not aktualisieren:
-            df = pd.read_csv(datei, index_col=0, parse_dates=True)
-            if not df.empty:
-                return df
+            df = pd.read_csv(datei)
+            # Der Zeitstempel steht in der ersten Spalte. Er muss explizit
+            # zum DatetimeIndex mit Zeitzone werden, sonst kann pandas
+            # spaeter nicht darauf resampeln.
+            erste = df.columns[0]
+            zeiten = pd.to_datetime(df[erste], utc=True, errors="coerce")
+            df = df.drop(columns=[erste])
+            df.index = pd.DatetimeIndex(zeiten)
+            df = df[~df.index.duplicated(keep="last")].sort_index()
+            df.index.name = "zeit"
+            if df.empty:
+                raise RuntimeError(f"{ticker}: gespeicherte Datei ist leer.")
+            return df
 
     roh = yf.download(
         ticker,
