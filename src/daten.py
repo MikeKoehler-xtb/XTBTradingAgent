@@ -1,72 +1,51 @@
 """
-Daten laden und Zeitebenen bilden.
+Kursdaten von Yahoo Finance holen und als CSV speichern.
 
-Quelle: Yahoo Finance ueber yfinance.
-1h-Kerzen werden geladen; 4h- und 1d-Kerzen entstehen daraus durch
-Resampling. Damit passen die Kerzengrenzen zur Zeitzone Europe/Berlin.
+Bewusst einfach gehalten:
 
-Wichtig fuer den Backtest: Alle Zeitebenen werden so verschoben, dass die
-Entscheidung auf einer Zeitebene erst dann sichtbar ist, wenn die Kerze
-abgeschlossen ist. Das passiert in engine.py ueber `shift(1)`.
+* Bei jedem Lauf wird der Datenordner geleert und frisch gefuellt.
+* Je Instrument entsteht eine CSV mit den Spalten
+  Datetime, open, high, low, close
+* Die Zeitstempel stehen in der Handelszeitzone (Europe/Berlin),
+  damit die Kerzengrenzen zu den Charts bei XTB passen.
 """
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pandas as pd
 
-AUSGABE_SPALTEN = ["open", "high", "low", "close"]
+SPALTEN = ["open", "high", "low", "close"]
 
 
-def _dateiname(ticker: str) -> str:
-    """Dateiname fuer eine Kursdatei. Sonderzeichen werden ersetzt."""
-    sicher = ticker.replace("=", "_").replace("^", "_").replace("/", "_")
-    return f"{sicher}.csv"
+def leere_ordner(ordner: Path) -> int:
+    """Loescht alle CSV-Dateien im Datenordner.
+
+    Rueckgabe: Anzahl der geloeschten Dateien.
+    """
+    if not ordner.exists():
+        ordner.mkdir(parents=True, exist_ok=True)
+        return 0
+
+    geloescht = 0
+    for datei in sorted(ordner.glob("*.csv")):
+        datei.unlink()
+        geloescht += 1
+    return geloescht
 
 
-def lade_h1(
-    ticker: str,
-    tage: int,
-    cache_ordner: Path | None = None,
-    aktualisieren: bool = False,
-) -> pd.DataFrame:
-    """Laedt 1h-Kerzen fuer einen Yahoo-Ticker.
+def hole_kurse(ticker: str, tage: int, zeitzone: str) -> pd.DataFrame:
+    """Holt Stundenkerzen fuer einen Yahoo-Ticker.
 
-    `tage` ist die gewuenschte Historie in Tagen. Yahoo liefert bei 1h
-    hoechstens etwa 730 Tage. Wird der Zeitraum groesser angefragt,
-    liefert Yahoo trotzdem nur diesen Bereich.
-
-    `cache_ordner` ist der Ordner mit den gespeicherten Kursdateien.
-    Liegt dort eine Datei, wird sie verwendet und Yahoo gar nicht gefragt.
-    Nur mit `aktualisieren=True` werden die Daten neu geholt und die
-    Datei ueberschrieben.
+    Yahoo liefert bei 1h hoechstens etwa 730 Tage. Wird mehr angefragt,
+    lehnt es den kompletten Abruf ab, deshalb wird hier hart gekappt.
     """
     import yfinance as yf  # erst hier, damit Tests ohne Installation laufen
 
-    # Yahoo lehnt bei 1h-Kerzen jeden Zeitraum ueber 730 Tagen komplett ab.
-    # Deshalb hier hart kappen, unabhaengig davon, was aufgerufen wurde.
     if tage > 730:
         tage = 730
-
-    datei = None
-    if cache_ordner is not None:
-        cache_ordner.mkdir(parents=True, exist_ok=True)
-        datei = cache_ordner / _dateiname(ticker)
-        if datei.exists() and not aktualisieren:
-            df = pd.read_csv(datei)
-            # Der Zeitstempel steht in der ersten Spalte. Er muss explizit
-            # zum DatetimeIndex mit Zeitzone werden, sonst kann pandas
-            # spaeter nicht darauf resampeln.
-            erste = df.columns[0]
-            zeiten = pd.to_datetime(df[erste], utc=True, errors="coerce")
-            df = df.drop(columns=[erste])
-            df.index = pd.DatetimeIndex(zeiten)
-            df = df[~df.index.duplicated(keep="last")].sort_index()
-            df.index.name = "zeit"
-            if df.empty:
-                raise RuntimeError(f"{ticker}: gespeicherte Datei ist leer.")
-            return df
 
     roh = yf.download(
         ticker,
@@ -78,81 +57,104 @@ def lade_h1(
     )
 
     if roh is None or roh.empty:
-        raise RuntimeError(f"Keine Daten fuer {ticker} geladen.")
+        raise RuntimeError(f"Keine Daten fuer {ticker}.")
 
-    # yfinance liefert bei einem einzelnen Ticker je nach Version
-    # einen MultiIndex. Beides abfangen.
+    # yfinance liefert je nach Version einen MultiIndex in den Spalten.
     if isinstance(roh.columns, pd.MultiIndex):
         roh.columns = roh.columns.get_level_values(0)
 
     roh = roh.rename(columns=str.lower)
-    fehlend = [c for c in AUSGABE_SPALTEN if c not in roh.columns]
+    fehlend = [c for c in SPALTEN if c not in roh.columns]
     if fehlend:
         raise RuntimeError(f"{ticker}: Spalten fehlen: {fehlend}")
 
-    df = roh[AUSGABE_SPALTEN].copy()
+    df = roh[SPALTEN].copy()
     df.index = pd.to_datetime(df.index, utc=True)
     df = df[~df.index.duplicated(keep="last")].sort_index()
+    df = df.tz_convert(zeitzone).dropna()
 
-    # In die Handelszeitzone bringen, dann Kerzengrenzen korrekt bilden.
-    df = df.tz_convert("Europe/Berlin").dropna()
-
-    if datei is not None:
-        df.to_csv(datei)
+    if df.empty:
+        raise RuntimeError(f"{ticker}: keine verwertbaren Kerzen.")
 
     return df
 
 
-def resample(df: pd.DataFrame, regel: str, rechts_geschlossen: bool = True) -> pd.DataFrame:
-    """Bildet aus 1h-Kerzen die gewuenschte Zeitebene.
+def hole_mit_ersatz(meta: dict, tage: int, zeitzone: str) -> tuple[pd.DataFrame, str, str | None]:
+    """Holt ein Instrument, bei Misserfolg mit dem Ersatz-Ticker.
 
-    parameter `regel` ist ein pandas-Frequency-String: "4h" oder "1D".
-    `label="left"` und `closed="left"` sorgen dafuer, dass die Kerze
-    den Zeitstempel ihres Beginns traegt, wie in xStation.
-    """
-    agg = {"open": "first", "high": "max", "low": "min", "close": "last"}
-    out = df.resample(regel, label="left", closed="left").agg(agg).dropna()
-    return out
-
-
-def baue_zeitebenen(df_h1: pd.DataFrame) -> dict[str, pd.DataFrame]:
-    """Liefert ein Dict mit den drei verwendeten Zeitebenen.
-
-    "1h"  : roh
-    "4h"  : aus 1h gebildet
-    "1d"  : aus 1h gebildet (Tageskerze ab 00:00 Uhr deutscher Zeit)
-    """
-    return {
-        "1h": df_h1,
-        "4h": resample(df_h1, "4h"),
-        "1d": resample(df_h1, "1D"),
-    }
-
-
-def lade_mit_rueckfall(meta: dict, tage: int, cache_ordner: Path | None = None,
-                       aktualisieren: bool = False):
-    """Laedt einen Ticker, bei Misserfolg den Ersatz-Ticker.
-
-    Rueckgabe: (DataFrame, verwendeter_ticker, Hinweis)
-
-    Der Hinweis ist None, wenn der Hauptticker griff. Sonst nennt er den
-    Ersatz und den Grund, damit im Protokoll sichtbar ist, woher die
-    Kurse stammen.
+    Rueckgabe: (Kurse, verwendeter_ticker, hinweis)
     """
     haupt = meta["yahoo"]
+    grund = ""
+
     try:
-        df = lade_h1(haupt, tage, cache_ordner, aktualisieren)
-        if not df.empty:
-            return df, haupt, None
-        grund = "keine Daten"
+        df = hole_kurse(haupt, tage, zeitzone)
+        return df, haupt, None
     except Exception as fehler:
         grund = str(fehler)
 
-    ersatz = meta.get("yahoo_ersatz")
+    ersatz = meta.get("ersatz")
     if not ersatz:
-        raise RuntimeError(f"{haupt}: {grund} und kein Ersatz-Ticker hinterlegt.")
+        raise RuntimeError(f"{haupt}: {grund} und kein Ersatz hinterlegt.")
 
-    df = lade_h1(ersatz, tage, cache_ordner, aktualisieren)
-    if df.empty:
-        raise RuntimeError(f"{haupt} und {ersatz}: keine Daten.")
+    df = hole_kurse(ersatz, tage, zeitzone)
     return df, ersatz, f"{haupt} nicht verfuegbar ({grund}), verwende {ersatz}"
+
+
+def speichere(df: pd.DataFrame, ordner: Path, name: str) -> Path:
+    """Schreibt die Kurse als CSV und gibt den Pfad zurueck."""
+    ordner.mkdir(parents=True, exist_ok=True)
+    ziel = ordner / f"{name}.csv"
+    ausgabe = df.copy()
+    ausgabe.index.name = "Datetime"
+    ausgabe.to_csv(ziel)
+    return ziel
+
+
+def hole_alle(cfg: dict) -> list[dict]:
+    """Holt alle Instrumente, leert vorher den Ordner.
+
+    Rueckgabe: Liste mit je einem Eintrag pro Instrument, damit das
+    Protokoll genau zeigt, was passiert ist.
+    """
+    ordner = Path(cfg["daten_ordner"])
+    tage = int(cfg["zeitraum_tage"])
+    zeitzone = cfg["zeitzone"]
+    pause = float(cfg.get("pause_sekunden", 1.0))
+
+    geloescht = leere_ordner(ordner)
+    if geloescht:
+        print(f"Alte Daten geloescht: {geloescht} Dateien in {ordner}/")
+
+    ergebnis = []
+    for meta in cfg["instrumente"]:
+        name = meta["name"]
+        try:
+            df, ticker, hinweis = hole_mit_ersatz(meta, tage, zeitzone)
+        except Exception as fehler:
+            print(f"  {name}: FEHLER {fehler}")
+            ergebnis.append({"name": name, "ok": False, "grund": str(fehler)})
+            continue
+
+        ziel = speichere(df, ordner, name)
+        ergebnis.append(
+            {
+                "name": name,
+                "ok": True,
+                "ticker": ticker,
+                "hinweis": hinweis,
+                "kerzen": len(df),
+                "von": df.index.min(),
+                "bis": df.index.max(),
+                "datei": ziel.name,
+            }
+        )
+        print(
+            f"  {name}: {len(df)} Kerzen ({ticker}) "
+            f"{df.index.min():%Y-%m-%d} bis {df.index.max():%Y-%m-%d} -> {ziel.name}"
+        )
+        if hinweis:
+            print(f"    HINWEIS {hinweis}")
+        time.sleep(pause)
+
+    return ergebnis
