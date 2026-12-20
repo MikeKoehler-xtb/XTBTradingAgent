@@ -110,8 +110,11 @@ def main() -> int:
         ausgabe = WURZEL / ausgabe
     bilder_an = bool(cfg.get("charts", {}).get("bilder_erzeugen", False))
     bilder = ausgabe / "charts"
+    ordner_gewinn = bilder / "gewinn"
+    ordner_verlust = bilder / "verlust"
     if bilder_an:
-        bilder.mkdir(parents=True, exist_ok=True)
+        ordner_gewinn.mkdir(parents=True, exist_ok=True)
+        ordner_verlust.mkdir(parents=True, exist_ok=True)
 
     print("=" * 66)
     print("Signale im H4 finden")
@@ -157,22 +160,36 @@ def main() -> int:
 
         print(f"  {name}: {len(df_h4)} H4-Kerzen, {len(treffer)} Stellen gefunden")
 
-        # Bilder nur, wenn in der Konfiguration eingeschaltet
-        if bilder_an:
-            for nummer, (_, s) in enumerate(treffer.iterrows(), start=1):
-                ziel = bilder / f"signal_{name}_{nummer:03d}.png"
-                try:
-                    if charts.ausschnitt_chart(ziel, name, df_h4, s, cfg):
-                        pass
-                except Exception as fehler:
-                    print(f"    Bild {nummer} fehlgeschlagen: {fehler}")
-
         # Ein- und Ausstieg fuer diese Stellen simulieren
         atr = ind.atr_h4(df_h4, int(cfg["handle"]["atr_laenge"]))
-        handel = handle.simulate(df_h4, treffer, cfg, atr) if hasattr(handle, "simulate") else handle.simuliere(df_h4, treffer, cfg, atr)
+        handel = handle.simuliere(df_h4, treffer, cfg, atr)
         for h in handel:
             h["instrument"] = name
         alle_handel.extend(handel)
+
+        # Bilder erst jetzt, mit den Handelsdaten, getrennt nach Ergebnis
+        if bilder_an and handel:
+            nach_zeit = {str(h["signal_zeit"]): h for h in handel}
+            gewonnen = 0
+            verloren = 0
+            for nummer, (_, sig) in enumerate(treffer.iterrows(), start=1):
+                h = nach_zeit.get(str(sig["zeit"]))
+                if h is None:
+                    continue
+                ist_gewinn = str(h["grund"]).startswith("Ziel")
+                ziel_ordner = ordner_gewinn if ist_gewinn else ordner_verlust
+                kennung = "gewinn" if ist_gewinn else "verlust"
+                ziel = ziel_ordner / f"{kennung}_{name}_{nummer:03d}.png"
+                try:
+                    if charts.ausschnitt_chart(ziel, name, df_h4, sig, cfg, handel=h):
+                        gesamt_bilder += 1
+                        if ist_gewinn:
+                            gewonnen += 1
+                        else:
+                            verloren += 1
+                except Exception as fehler:
+                    print(f"    Bild {nummer} fehlgeschlagen: {fehler}")
+            print(f"    Bilder: {gewonnen} Gewinner, {verloren} Verlierer")
         for nummer, (_, s) in enumerate(treffer.iterrows(), start=1):
             zeile = s.to_dict()
             zeile["instrument"] = name
@@ -189,7 +206,8 @@ def main() -> int:
         uebersicht.to_csv(ziel, index=False)
         print()
         if bilder_an:
-            print(f"{gesamt_bilder} Bilder in {bilder}")
+            print(f"{gesamt_bilder} Bilder in {bilder} "
+                  f"(Ordner gewinn/ und verlust/)")
         print(f"Uebersicht: {ziel}")
         print()
         print("Verteilung:")

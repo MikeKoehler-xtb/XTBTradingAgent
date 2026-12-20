@@ -36,8 +36,12 @@ def ausschnitt_chart(
     df: pd.DataFrame,
     signal: dict | pd.Series,
     cfg: dict,
+    handel: dict | pd.Series | None = None,
 ) -> bool:
     """Zeichnet einen Ausschnitt rund um einen Signalpunkt.
+
+    `handel` enthaelt Ein- und Ausstieg, Stop und Ziel. Damit lassen sich
+    alle vier Marken im Kursbereich einzeichnen.
 
     Rueckgabe: True, wenn ein Bild entstanden ist.
     """
@@ -73,6 +77,55 @@ def ausschnitt_chart(
                          linestyle=strich, label=f"EMA{laenge}")
     ax_kurs.scatter([pos], [kurs], marker="^" if richtung == "long" else "v",
                     s=110, color=farbe, zorder=5, label=richtung.capitalize())
+    # --- Stop, Ziel, Einstieg und Ausstieg einzeichnen ------------------
+    if handel is not None:
+        def hole(schluessel):
+            try:
+                wert = handel[schluessel]
+            except Exception:
+                return None
+            return None if pd.isna(wert) else float(wert)
+
+        stop_p = hole("stop")
+        ziel_p = hole("ziel")
+        einstieg_p = hole("einstieg")
+
+        if stop_p is not None:
+            ax_kurs.axhline(stop_p, color="#C62828", linestyle=":", linewidth=1.2,
+                            label="Stop")
+        if ziel_p is not None:
+            ax_kurs.axhline(ziel_p, color="#3A9D5D", linestyle=":", linewidth=1.2,
+                            label="Ziel")
+
+        # Einstiegskerze und Ausstiegskerze markieren
+        if "einstieg_zeit" in handel:
+            t_ein = pd.Timestamp(handel["einstieg_zeit"])
+            treffer = np.flatnonzero(teil.index == t_ein)
+            if len(treffer):
+                p_ein = int(treffer[0])
+                ax_kurs.scatter([p_ein], [einstieg_p if einstieg_p else kurs],
+                                marker="o", s=70, color="#2F5D9E", zorder=6,
+                                label="Einstieg")
+                for ax in (ax_macd, ax_stoch, ax_rsi):
+                    ax.axvline(p_ein, color="#2F5D9E", linewidth=1.0, alpha=0.6)
+
+        if "ausstieg_zeit" in handel:
+            t_aus = pd.Timestamp(handel["ausstieg_zeit"])
+            treffer = np.flatnonzero(teil.index == t_aus)
+            if len(treffer):
+                p_aus = int(treffer[0])
+                farbe_aus = "#3A9D5D" if str(handel.get("grund", "")).startswith("Ziel") \
+                    else "#C62828"
+                ax_kurs.scatter([p_aus], [float(teil["close"].iloc[p_aus])],
+                                marker="x", s=90, color=farbe_aus, zorder=6,
+                                label="Ausstieg")
+                for ax in (ax_macd, ax_stoch, ax_rsi):
+                    ax.axvline(p_aus, color=farbe_aus, linewidth=1.0, alpha=0.6)
+
+        grund = str(handel.get("grund", ""))
+        ergebnis = "Ziel" if grund.startswith("Ziel") else "Stop"
+        ax_kurs.set_title(ax_kurs.get_title() + f"\nAusstieg: {grund} ({ergebnis})")
+
     ax_kurs.set_ylabel("Kurs")
     ax_kurs.legend(loc="best", fontsize=8)
     ax_kurs.grid(alpha=0.25)
