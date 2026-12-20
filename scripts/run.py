@@ -169,8 +169,8 @@ def main() -> int:
     print("Regeln:      " + ", ".join(aktiv))
     print("Risiko:      1 % vom Depot, Basis " + str(cfg["konto"].get("risiko_basis")))
     _r120 = cfg["regel120_risiko"]
-    _nach = "Stop wird nachgezogen" if _r120.get("stop_nachziehen") else "kein Nachziehen"
-    print(f"Stop:        {_r120.get('stop_art')} am Swing-Punkt, {_nach}")
+    print("Stop:        charttechnisch am Swing-Punkt, "
+          f"Mindestabstand {_r120.get('min_stop_abstand_rel')} vom Kurs")
     print()
     print(f"Lade {len(instrumente)} Instrumente, {tage} Tage Historie ...")
     alle_status = []

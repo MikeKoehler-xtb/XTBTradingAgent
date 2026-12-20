@@ -118,8 +118,11 @@ regel120_risiko:
   stop_puffer_atr: 0.25       # Puffer hinter dem Swing-Punkt, in H4-ATR
   # Keine ATR-Sperren mehr: Der Stop kommt charttechnisch vom Swing-Punkt.
   # Einzige Bedingung ist, dass sich ueberhaupt ein Swing-Punkt findet.
-  stop_nachziehen: true       # Zu wenig Platz -> Stop enger ziehen statt ablehnen
-  stop_max_anteil: 1.0        # maximaler Anteil des Platzes, der zum Stop wird
+  # Der Stop kommt ausschliesslich charttechnisch vom Swing-Punkt.
+  # Aus seinem Abstand ergibt sich die Positionsgroesse, sodass genau das
+  # feste Risiko (konto.risiko_pro_trade) riskiert wird.
+  # Mindestabstand relativ zum Kurs, damit kein Stop auf dem Einstieg liegt:
+  min_stop_abstand_rel: 0.0005   # 0,05 % des Kurses
   trailing_break_even: true   # Stop auf Break-even ab halbem Weg zum Ziel
   break_even_ab_anteil: 0.5
   gegensignal_ausstieg: true  # Ausstieg bei H4-Gegensignal
