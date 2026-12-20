@@ -425,26 +425,29 @@ def backtest_instrument(
                         else:
                             platz_bis_hindernis = np.inf
 
-                        # Stop ausschliesslich charttechnisch am Swing-Punkt.
-                        # Daraus ergibt sich die Positionsgroesse, sodass
-                        # genau das feste Risiko (1 % vom Depot) riskiert wird.
-                        if swing_abstand is None:
-                            platz_ok = "nein_kein_swing"
-                        elif swing_abstand <= min_abstand:
-                            platz_ok = "nein_stop_ohne_abstand"
-                        elif platz_bis_hindernis <= 0:
-                            platz_ok = "nein_platz"
-                        else:
+                        # Einstieg, sobald die Regeln ihn ausloesen. Der Stop
+                        # wird charttechnisch gesetzt, wenn ein Swing-Punkt
+                        # vorliegt; sonst aus dem Mindestabstand. Das Risiko
+                        # bleibt 1 % vom Depot. Die Platzpruefung laeuft nur
+                        # informativ mit und verhindert keinen Einstieg.
+                        if swing_abstand is not None and swing_abstand > min_abstand:
                             risiko_abstand = swing_abstand
                             stop = preis_stop
-                            ziel = (kurs + cr_ziel * risiko_abstand) if richtung == "long" \
-                                else (kurs - cr_ziel * risiko_abstand)
-                            if platz_bis_hindernis / risiko_abstand >= cr_min:
-                                cr_ist = abs(ziel - kurs) / risiko_abstand
-                                platz_ok = "ja"
-                                einstieg_ja = True
-                            else:
-                                platz_ok = "nein_platz"
+                        else:
+                            risiko_abstand = min_abstand
+                            stop = (kurs - min_abstand) if richtung == "long" \
+                                else (kurs + min_abstand)
+
+                        ziel = (kurs + cr_ziel * risiko_abstand) if richtung == "long" \
+                            else (kurs - cr_ziel * risiko_abstand)
+                        cr_ist = abs(ziel - kurs) / risiko_abstand
+                        einstieg_ja = True
+
+                        # Nur zur Information: reicht der Platz fuer 1,5 CRV?
+                        if platz_bis_hindernis > 0 and platz_bis_hindernis / risiko_abstand < cr_min:
+                            platz_ok = "knapp"
+                        else:
+                            platz_ok = "ja"
 
                     if einstieg_ja:
                         # Basis fuer das 1-%-Risiko bestimmen

@@ -103,8 +103,10 @@ regel60_ausloeser_h1:
   kurz_davor_kerzen: 2
 
 regel110_platz:
+  # Dies ist KEINE Einstiegsbedingung mehr. Der Platz bis zum naechsten
+  # Hindernis wird nur berechnet und in der Tabelle ausgewiesen.
   aktiv: true
-  min_cr: 1.5                 # mindestens 1,5-facher Stop-Abstand Platz
+  min_cr: 1.5                 # nur zur Information
   ziel_cr: 2.0                # angestrebtes Chance-Risiko-Verhaeltnis
   abstand_vor_hindernis_atr: 0.25
 
