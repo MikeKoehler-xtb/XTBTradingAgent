@@ -22,14 +22,16 @@ zeitraum:
 
 zeitzone: Europe/Berlin        # Kerzenschnitt wie in xStation
 
+# `groesse` ist die uebliche Positionsgroesse des Instruments bei XTB.
+# Das Skript prueft damit, ob der errechnete Stop-Abstand plausibel ist:
+# liegt die Stueckzahl weit ausserhalb dieser Groesse, entfaellt der Trade.
 instrumente:
-  EURUSD:  { yahoo: "EURUSD=X", art: forex }
-  OIL:     { yahoo: "BZ=F",     art: future }
-  US100:   { yahoo: "NQ=F",     art: future }
-  GOLD:    { yahoo: "GC=F",     art: future }
-  US30:    { yahoo: "YM=F",     art: future }
-  US500:   { yahoo: "ES=F",     art: future }
-  SILVER:  { yahoo: "SI=F",     art: future }
+  EURUSD:  { yahoo: "EURUSD=X", art: forex,  groesse: 0.3 }
+  OIL:     { yahoo: "BZ=F",     art: future, groesse: 0.035 }
+  US100:   { yahoo: "NQ=F",     art: future, groesse: 0.004 }
+  GOLD:    { yahoo: "GC=F",     art: future, groesse: 0.01 }
+  US30:    { yahoo: "YM=F",     art: future, groesse: 0.015 }
+  US500:   { yahoo: "ES=F",     art: future, groesse: 0.025 }
   # DE40: Der Kassa-Index ^GDAXI laeuft nur 9:00-17:30 Uhr und weicht damit
   # stark von den XTB-Handelszeiten ab. Zuerst wird der DAX-Future probiert,
   # der rund 23 Stunden laeuft. Liefert Yahoo dort keine Stundendaten,
@@ -135,7 +137,11 @@ regel120_risiko:
   # Aus seinem Abstand ergibt sich die Positionsgroesse, sodass genau das
   # feste Risiko (konto.risiko_pro_trade) riskiert wird.
   # Mindestabstand relativ zum Kurs, damit kein Stop auf dem Einstieg liegt:
-  min_stop_abstand_rel: 0.0005   # 0,05 % des Kurses
+  min_stop_abstand_rel: 0.0      # keine Prozent-Sperre mehr
+  # Plausibilitaet der Positionsgroesse: die errechnete Stueckzahl muss
+  # zwischen diesen Anteilen der ueblichen Groesse liegen.
+  groesse_min_anteil: 0.25
+  groesse_max_anteil: 4.0
   trailing_break_even: true   # Stop auf Break-even ab halbem Weg zum Ziel
   break_even_ab_anteil: 0.5
   gegensignal_ausstieg: true  # Ausstieg bei H4-Gegensignal

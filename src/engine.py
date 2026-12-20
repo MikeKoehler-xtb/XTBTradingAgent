@@ -343,7 +343,14 @@ def backtest_instrument(
     # Aus seinem Abstand ergibt sich die Positionsgroesse, sodass genau das
     # feste Risiko (konto.risiko_pro_trade) riskiert wird.
     # Mindestabstand relativ zum Kurs, damit kein Stop auf dem Einstieg liegt.
-    min_abstand = float(cfg120.get("min_stop_abstand_rel", 0.0005))
+    min_abstand = float(cfg120.get("min_stop_abstand_rel", 0.0))
+    # Plausibilitaet der Positionsgroesse: die errechnete Stueckzahl muss
+    # in der Naehe der ueblichen Groesse des Instruments liegen.
+    groesse_anteil_min = float(cfg120.get("groesse_min_anteil", 0.25))
+    groesse_anteil_max = float(cfg120.get("groesse_max_anteil", 4.0))
+    uebliche_groesse = (cfg.get("instrumente", {})
+                        .get(name, {})
+                        .get("groesse"))
     trailing = cfg["regel120_risiko"]["trailing_break_even"]
     be_anteil = cfg["regel120_risiko"]["break_even_ab_anteil"]
 
@@ -524,6 +531,17 @@ def backtest_instrument(
 
                         risiko_betrag = basis * risiko
                         groesse = risiko_betrag / risiko_abstand
+
+                        # Passt die errechnete Stueckzahl zur ueblichen
+                        # Groesse des Instruments? Sonst ist der Stop
+                        # unbrauchbar (zu weit oder praktisch auf dem Kurs).
+                        if uebliche_groesse:
+                            unten = float(uebliche_groesse) * groesse_anteil_min
+                            oben = float(uebliche_groesse) * groesse_anteil_max
+                            if not (unten <= groesse <= oben):
+                                einstieg_ja = False
+                                platz_ok = "nein_groesse_unplausibel"
+
                         einstieg_richtung = richtung
                         offener = Trade(
                             instrument=name,
