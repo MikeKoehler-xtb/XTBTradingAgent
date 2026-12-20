@@ -52,3 +52,20 @@ def stochastik(
     k = roh.rolling(window=k_glaettung, min_periods=k_glaettung).mean()
     d = k.rolling(window=d_periode, min_periods=d_periode).mean()
     return pd.DataFrame({"k": k, "d": d}, index=df.index)
+
+
+def atr_h4(df: pd.DataFrame, laenge: int = 14) -> pd.Series:
+    """Average True Range nach Wilder.
+
+    Erwartet einen DataFrame mit high, low, close.
+    """
+    vorher = df["close"].shift(1)
+    tr = pd.concat(
+        [
+            df["high"] - df["low"],
+            (df["high"] - vorher).abs(),
+            (df["low"] - vorher).abs(),
+        ],
+        axis=1,
+    ).max(axis=1)
+    return tr.ewm(alpha=1.0 / laenge, adjust=False, min_periods=laenge).mean()

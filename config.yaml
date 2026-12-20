@@ -71,4 +71,16 @@ stochastik:
   beide_linien_in_zone: false   # false = %D ist massgeblich
 
 charts:
+  bilder_erzeugen: false  # Bilder der Signalstellen anlegen (kostet Zeit und Platz)
   fenster_kerzen: 60      # Kerzen links und rechts um den Signalpunkt
+
+# ---------------------------------------------------------------------------
+#  Ein- und Ausstieg fuer die gefundenen Signale
+#  Stop und Ziel als Vielfaches der H4-ATR, damit die Groesse der Bewegung
+#  je Instrument vergleichbar ist.
+# ---------------------------------------------------------------------------
+handle:
+  atr_laenge: 14
+  stop_atr: 1.5          # Stop-Abstand in H4-ATR
+  ziel_atr: 2.2          # Ziel-Abstand in H4-ATR
+  max_kerzen_im_trade: 200   # Notausstieg nach so vielen H1-Kerzen

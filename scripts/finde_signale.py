@@ -22,7 +22,7 @@ import pandas as pd
 WURZEL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(WURZEL))
 
-from src import charts, signale  # noqa: E402
+from src import charts, handle, indikatoren as ind, signale  # noqa: E402
 
 
 def lade_config(pfad: Path) -> dict:
@@ -108,13 +108,15 @@ def main() -> int:
     ausgabe = Path(args.ausgabe or cfg["ausgabe_ordner"])
     if not ausgabe.is_absolute():
         ausgabe = WURZEL / ausgabe
+    bilder_an = bool(cfg.get("charts", {}).get("bilder_erzeugen", False))
     bilder = ausgabe / "charts"
-    bilder.mkdir(parents=True, exist_ok=True)
+    if bilder_an:
+        bilder.mkdir(parents=True, exist_ok=True)
 
     print("=" * 66)
     print("Signale im H4 finden")
     print(f"Daten:   {daten_ordner}")
-    print(f"Bilder:  {bilder}")
+    print(f"Bilder:  {'an -> ' + str(bilder) if bilder_an else 'aus'}")
     print("=" * 66)
 
     if not daten_ordner.exists():
@@ -135,6 +137,7 @@ def main() -> int:
 
     zeitzone = cfg.get("zeitzone", "Europe/Berlin")
     alle = []
+    alle_handel: list = []
     gesamt_bilder = 0
 
     for datei in dateien:
@@ -153,14 +156,24 @@ def main() -> int:
             continue
 
         print(f"  {name}: {len(df_h4)} H4-Kerzen, {len(treffer)} Stellen gefunden")
-        for nummer, (_, s) in enumerate(treffer.iterrows(), start=1):
-            ziel = bilder / f"signal_{name}_{nummer:03d}.png"
-            try:
-                if charts.ausschnitt_chart(ziel, name, df_h4, s, cfg):
-                    gesamt_bilder += 1
-            except Exception as fehler:
-                print(f"    Bild {nummer} fehlgeschlagen: {fehler}")
 
+        # Bilder nur, wenn in der Konfiguration eingeschaltet
+        if bilder_an:
+            for nummer, (_, s) in enumerate(treffer.iterrows(), start=1):
+                ziel = bilder / f"signal_{name}_{nummer:03d}.png"
+                try:
+                    if charts.ausschnitt_chart(ziel, name, df_h4, s, cfg):
+                        pass
+                except Exception as fehler:
+                    print(f"    Bild {nummer} fehlgeschlagen: {fehler}")
+
+        # Ein- und Ausstieg fuer diese Stellen simulieren
+        atr = ind.atr_h4(df_h4, int(cfg["handle"]["atr_laenge"]))
+        handel = handle.simulate(df_h4, treffer, cfg, atr) if hasattr(handle, "simulate") else handle.simuliere(df_h4, treffer, cfg, atr)
+        for h in handel:
+            h["instrument"] = name
+        alle_handel.extend(handel)
+        for nummer, (_, s) in enumerate(treffer.iterrows(), start=1):
             zeile = s.to_dict()
             zeile["instrument"] = name
             zeile["bild"] = f"signal_{name}_{nummer:03d}.png"
@@ -175,7 +188,8 @@ def main() -> int:
         ziel = ausgabe / "signale.csv"
         uebersicht.to_csv(ziel, index=False)
         print()
-        print(f"{gesamt_bilder} Bilder in {bilder}")
+        if bilder_an:
+            print(f"{gesamt_bilder} Bilder in {bilder}")
         print(f"Uebersicht: {ziel}")
         print()
         print("Verteilung:")
@@ -183,6 +197,29 @@ def main() -> int:
     else:
         print()
         print("Keine Stellen gefunden. Keine Bilder erzeugt.")
+
+    # --- Handels auswerten -------------------------------------------------
+    if alle_handel:
+        hdf = pd.DataFrame(alle_handel)[
+            ["instrument", "richtung", "signal_zeit", "einstieg_zeit", "einstieg",
+             "stop", "ziel", "atr", "ausstieg_zeit", "grund", "kerzen_im_trade", "verlauf"]
+        ]
+        hdf.to_csv(ausgabe / "handel.csv", index=False)
+
+        zeilen = []
+        for instr in sorted({h["instrument"] for h in alle_handel}):
+            zeilen.append(handle.kennzahlen(
+                [h for h in alle_handel if h["instrument"] == instr], instr))
+        zeilen.append(handle.kennzahlen(alle_handel, "GESAMT"))
+        kz = pd.DataFrame(zeilen)
+        kz.to_csv(ausgabe / "kennzahlen.csv", index=False)
+
+        print()
+        print("Ein- und Ausstieg je Signal (ATR-basiert):")
+        print(kz.to_string(index=False))
+        print()
+        print("Ausstiegsgruende:")
+        print(hdf["grund"].value_counts().to_string())
 
     return 0
 
