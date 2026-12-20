@@ -118,7 +118,7 @@ regel110_platz:
   # Hindernis wird nur berechnet und in der Tabelle ausgewiesen.
   aktiv: true
   min_cr: 1.5                 # nur zur Information
-  ziel_cr: 2.0                # angestrebtes Chance-Risiko-Verhaeltnis
+  ziel_cr: 1.5                # Ziel = 1,5-facher Stop-Abstand
   abstand_vor_hindernis_atr: 0.25
 
 regel120_risiko:

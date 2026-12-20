@@ -182,6 +182,8 @@ def baue_handel(
     Stop gebaut werden konnte; `grund` nennt dann den Grund.
     """
     def seite_ok(preis: float) -> bool:
+        # Streng: ein Stop genau auf dem Einstieg ist unbrauchbar, weil
+        # dann kein Risikoabstand und damit keine Stueckzahl existiert.
         return (preis < kurs) if richtung == "long" else (preis > kurs)
 
     def abstand_von(preis: float) -> float:
@@ -189,20 +191,23 @@ def baue_handel(
 
     # Schritt 1+2: charttechnischer Kandidat
     stop = None
-    if stop_kandidat is not None and seite_ok(stop_kandidat) \
-            and abstand_von(stop_kandidat) >= min_abstand:
-        stop = stop_kandidat
+    if stop_kandidat is not None:
+        a = abstand_von(stop_kandidat)
+        if seite_ok(stop_kandidat) and a > 0 and a >= min_abstand:
+            stop = stop_kandidat
 
-    # Schritt 3: Notfall-Stop aus dem Mindestabstand
+    # Schritt 3: Notfall-Stop aus dem Mindestabstand. Er liegt bewusst
+    # weiter als der Mindestabstand, damit der Abstand sicher echt ist.
     if stop is None:
-        notfall = (kurs - min_abstand) if richtung == "long" else (kurs + min_abstand)
-        if seite_ok(notfall) and abstand_von(notfall) >= min_abstand:
+        notfall = (kurs - 2.0 * min_abstand) if richtung == "long" \
+            else (kurs + 2.0 * min_abstand)
+        if seite_ok(notfall) and abstand_von(notfall) > 0:
             stop = notfall
         else:
             return None, "nein_kein_stop"
 
     risiko_abstand = abstand_von(stop)
-    if risiko_abstand < min_abstand:
+    if risiko_abstand <= 0 or risiko_abstand < min_abstand:
         return None, "nein_stop_zu_eng"
 
     # Schritt 4: Ziel = cr_ziel mal Stop-Abstand, in Trade-Richtung.
