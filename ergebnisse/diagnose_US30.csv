@@ -1,0 +1,6 @@
+version,zeit,instrument,richtung,kurs,ergebnis,pflicht
+0.7.1,2024-11-19 19:00:00+01:00,US30,long,43406.0,nein_platz,ja
+0.7.1,2025-10-13 04:00:00+02:00,US30,long,46106.0,nein_platz,ja
+0.7.1,2026-06-09 17:00:00+02:00,US30,long,50982.0,nein_platz,ja
+0.7.1,2026-08-13 17:00:00+02:00,US30,long,53938.0,nein_platz,ja
+0.7.1,2026-11-02 03:00:00+01:00,US30,long,52133.0,nein_platz,ja
