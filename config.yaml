@@ -71,7 +71,7 @@ stochastik:
   beide_linien_in_zone: false   # false = %D ist massgeblich
 
 charts:
-  bilder_erzeugen: false  # Bilder der Signalstellen anlegen (kostet Zeit und Platz)
+  bilder_erzeugen: true   # Bilder der Signalstellen anlegen (kostet Zeit und Platz)
   fenster_kerzen: 60      # Kerzen links und rechts um den Signalpunkt
 
 # ---------------------------------------------------------------------------
