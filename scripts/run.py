@@ -244,6 +244,9 @@ def main() -> int:
             }
             for k in ("regel80", "regel90_h4", "regel90_d1", "regel100_h4", "regel100_d1"):
                 zeile[f"verst_{k}"] = t.verstarkungen.get(k, 0)
+            # Einfache Ja/Nein-Angaben, nur zur Information
+            for k, v in getattr(t, "info", {}).items():
+                zeile[k] = v
             trade_zeilen.append(zeile)
         tdf = pd.DataFrame(trade_zeilen)
         tdf.insert(0, "version", VERSION)

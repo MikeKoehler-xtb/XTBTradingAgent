@@ -90,6 +90,7 @@ regel40_rsi_h4:
   steilheit_punkte: 6         # Uebersetzung der "45 Grad"
   steilheit_kerzen: 2
   zone_aktiv: false           # sekundaer, daher vorerst aus
+  beim_einstieg_pruefen: true # RSI muss im Moment des Einstiegs steil in Trade-Richtung zeigen
   gueltigkeit: "bis_dreht"
 
 regel60_ausloeser_h1:

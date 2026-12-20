@@ -60,6 +60,7 @@ class Trade:
     risiko_abstand: float
     groesse: float
     crv: float = 0.0
+    info: dict = field(default_factory=dict)
     verstarkungen: dict = field(default_factory=dict)
     ausstieg_zeit: pd.Timestamp | None = None
     ausstieg: float | None = None
@@ -232,6 +233,18 @@ def backtest_instrument(
     _stoch_d_h4 = _stoch_d.shift(1)
     stoch_d_auf_h1 = auf_h1(_stoch_d_h4, df_h4.index)
 
+    # Regel 40 im Moment des Einstiegs: Steigung des RSI ueber die letzten
+    # abgeschlossenen H4-Kerzen und Richtung der letzten Kerze.
+    _c40 = cfg["regel40_rsi_h4"]
+    _rsi = ind.rsi(df_h4["close"], _c40["laenge"])
+    _k40 = int(_c40["steilheit_kerzen"])
+    _rsi_steig = (_rsi - _rsi.shift(_k40)).shift(1)      # nur abgeschlossene Kerzen
+    _rsi_letzte = _rsi.diff().shift(1)
+    rsi_steig_h1 = auf_h1(_rsi_steig, df_h4.index)
+    rsi_letzte_h1 = auf_h1(_rsi_letzte, df_h4.index)
+    rsi_punkte = float(_c40["steilheit_punkte"])
+    rsi_beim_einstieg = bool(_c40.get("beim_einstieg_pruefen", True))
+
     _pos_h4 = pd.Series(range(len(h4_start)), index=h4_start)
     _stellen = _pos_h4.index.searchsorted(pd.DatetimeIndex(idx), side="right") - 1
     h1_zu_h4 = pd.Series(
@@ -322,10 +335,23 @@ def backtest_instrument(
         zone_long_ok = np.isfinite(_d_jetzt) and _d_jetzt < cfg["regel30_stoch_h4"]["untergrenze"]
         zone_short_ok = np.isfinite(_d_jetzt) and _d_jetzt > cfg["regel30_stoch_h4"]["obergrenze"]
 
+        # Regel 40: Der RSI muss IM MOMENT DES EINSTIEGS deutlich in
+        # Trade-Richtung zeigen (Steigung >= steilheit_punkte ueber
+        # steilheit_kerzen, letzte Kerze in Trade-Richtung).
+        if rsi_beim_einstieg:
+            _st = rsi_steig_h1.iloc[i]
+            _lz = rsi_letzte_h1.iloc[i]
+            rsi_long_ok = bool(np.isfinite(_st) and np.isfinite(_lz)
+                               and _st >= rsi_punkte and _lz > 0)
+            rsi_short_ok = bool(np.isfinite(_st) and np.isfinite(_lz)
+                                and _st <= -rsi_punkte and _lz < 0)
+        else:
+            rsi_long_ok = rsi_short_ok = True
+
         pf_long = (moeglich_long and m_long.iloc[i] > 0 and s_long.iloc[i] > 0
-                   and r_long.iloc[i] > 0 and zone_long_ok)
+                   and r_long.iloc[i] > 0 and zone_long_ok and rsi_long_ok)
         pf_short = (moeglich_short and m_short.iloc[i] > 0 and s_short.iloc[i] > 0
-                    and r_short.iloc[i] > 0 and zone_short_ok)
+                    and r_short.iloc[i] > 0 and zone_short_ok and rsi_short_ok)
 
         ausl_long = a_long.iloc[i] > 0
         ausl_short = a_short.iloc[i] > 0
@@ -480,5 +506,17 @@ def backtest_instrument(
                 "einstieg": einstieg_richtung if einstieg_ja else "-",
             }
         )
+
+    # Einfache Ja/Nein-Spalten fuer jede Verstaerkung, bezogen auf den
+    # Moment des Einstiegs. Nur zur Information, keine Einstiegsbedingung.
+    for t in trades:
+        v = t.verstarkungen
+        t.info = {
+            "ema80_d1": "ja" if v.get("regel80") else "nein",
+            "zone90_h4": "ja" if v.get("regel90_h4") else "nein",
+            "zone90_d1": "ja" if v.get("regel90_d1") else "nein",
+            "ema100_h4": "ja" if float(v.get("regel100_h4", 0)) >= 1 else "nein",
+            "ema100_d1": "ja" if float(v.get("regel100_d1", 0)) >= 1 else "nein",
+        }
 
     return pd.DataFrame(status_zeilen), trades, pd.DataFrame(diagnose_zeilen)
