@@ -129,5 +129,63 @@ def main() -> int:
     return 0
 
 
+
+
+# ---------------------------------------------------------------------------
+#  Gezielte Pruefung der Handelslogik (baue_handel)
+# ---------------------------------------------------------------------------
+def main_pruefung() -> int:
+    from src.engine import baue_handel
+
+    fehler = 0
+
+    def pruefe(name, bedingung):
+        nonlocal fehler
+        if not bedingung:
+            print(f"FEHLER: {name}")
+            fehler += 1
+
+    # Long: Stop muss UNTER dem Kurs liegen
+    h, g = baue_handel(100.0, "long", 95.0, 0.5, 2.0, None, 1.0, 0.25)
+    pruefe("long gueltiger Stop", h is not None)
+    pruefe("long Stop unter Kurs", h and h["stop"] < 100.0)
+    pruefe("long Ziel ueber Kurs", h and h["ziel"] > 100.0)
+    pruefe("long CRV = 2", h and abs(h["crv"] - 2.0) < 1e-9)
+
+    # Long: Stop ueber dem Kurs ist unbrauchbar -> Notfall-Stop unter dem Kurs
+    h, g = baue_handel(100.0, "long", 105.0, 0.5, 2.0, None, 1.0, 0.25)
+    pruefe("long Stop ueber Kurs wird abgelehnt", h and h["stop"] < 100.0)
+    pruefe("long Notfall-Stop hat Mindestabstand", h and abs(100.0 - h["stop"]) >= 0.5)
+
+    # Short: Stop muss UEBER dem Kurs liegen
+    h, g = baue_handel(100.0, "short", 105.0, 0.5, 2.0, None, 1.0, 0.25)
+    pruefe("short gueltiger Stop", h is not None)
+    pruefe("short Stop ueber Kurs", h and h["stop"] > 100.0)
+    pruefe("short Ziel unter Kurs", h and h["ziel"] < 100.0)
+
+    # Short: Stop unter dem Kurs wird abgelehnt
+    h, g = baue_handel(100.0, "short", 95.0, 0.5, 2.0, None, 1.0, 0.25)
+    pruefe("short Stop unter Kurs wird abgelehnt", h and h["stop"] > 100.0)
+
+    # Zu enger Stop -> Notfall, aber nie enger als der Mindestabstand
+    h, g = baue_handel(100.0, "long", 99.999, 0.5, 2.0, None, 1.0, 0.25)
+    pruefe("enger Stop wird ersetzt", h and h["risiko_abstand"] >= 0.5)
+
+    # Stueckzahl: 25 EUR Risiko / Abstand darf nicht explodieren
+    h, g = baue_handel(100.0, "long", 99.999, 0.5, 2.0, None, 1.0, 0.25)
+    groesse = 25.0 / h["risiko_abstand"]
+    pruefe("Stueckzahl bleibt begrenzt", groesse <= 50.0)
+
+    # Ziel wird vom Hindernis gekappt
+    h, g = baue_handel(100.0, "long", 95.0, 0.5, 2.0, (104.0, "EMA"), 1.0, 0.25)
+    pruefe("Ziel vor dem Hindernis", h and h["ziel"] <= 104.0)
+    pruefe("CRV nach Kappung kleiner", h and h["crv"] < 2.0)
+
+    print(f"Pruefung Handelslogik: {'OK' if fehler == 0 else str(fehler) + ' Fehler'}")
+    return fehler
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    rc = main()
+    rc += main_pruefung()
+    raise SystemExit(rc)

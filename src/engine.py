@@ -155,6 +155,79 @@ def _swing_stop(
     return stop, "Swing-Hoch H4"
 
 
+def baue_handel(
+    kurs: float,
+    richtung: str,
+    stop_kandidat: float | None,
+    min_abstand: float,
+    cr_ziel: float,
+    naechstes: tuple[float, str] | None,
+    atr_wert: float,
+    puffer_atr: float,
+) -> tuple[dict | None, str]:
+    """Baut einen Handel aus Einstieg, Stop und Ziel.
+
+    Diese Funktion prueft in der richtigen Reihenfolge und mit Vorzeichen:
+
+    1. Der Stop muss auf der richtigen Seite des Kurses liegen.
+       Long: Stop < Kurs. Short: Stop > Kurs. Alles andere wird verworfen.
+    2. Der Stop-Abstand muss mindestens `min_abstand` betragen, sonst
+       wuerde die Stueckzahl ins Unendliche laufen.
+    3. Ist der Kandidat unbrauchbar, wird der Mindestabstand als Stop
+       gesetzt. Auch dieser wird auf Schritt 1 und 2 geprueft.
+    4. Das Ziel ist das cr_ziel-fache des Risikoabstands, wird aber vor
+       dem naechsten Hindernis gekappt.
+
+    Rueckgabe: (handel, grund). `handel` ist None, wenn kein gültiger
+    Stop gebaut werden konnte; `grund` nennt dann den Grund.
+    """
+    def seite_ok(preis: float) -> bool:
+        return (preis < kurs) if richtung == "long" else (preis > kurs)
+
+    def abstand_von(preis: float) -> float:
+        return abs(kurs - preis)
+
+    # Schritt 1+2: charttechnischer Kandidat
+    stop = None
+    if stop_kandidat is not None and seite_ok(stop_kandidat) \
+            and abstand_von(stop_kandidat) >= min_abstand:
+        stop = stop_kandidat
+
+    # Schritt 3: Notfall-Stop aus dem Mindestabstand
+    if stop is None:
+        notfall = (kurs - min_abstand) if richtung == "long" else (kurs + min_abstand)
+        if seite_ok(notfall) and abstand_von(notfall) >= min_abstand:
+            stop = notfall
+        else:
+            return None, "nein_kein_stop"
+
+    risiko_abstand = abstand_von(stop)
+    if risiko_abstand < min_abstand:
+        return None, "nein_stop_zu_eng"
+
+    # Schritt 4: Ziel
+    if richtung == "long":
+        roh_ziel = kurs + cr_ziel * risiko_abstand
+        grenze = (naechstes[0] - atr_wert * puffer_atr) if naechstes is not None else roh_ziel
+        ziel = min(roh_ziel, grenze)
+        if ziel <= kurs + risiko_abstand * 0.0:
+            return None, "nein_ziel_falsch"
+    else:
+        roh_ziel = kurs - cr_ziel * risiko_abstand
+        grenze = (naechstes[0] + atr_wert * puffer_atr) if naechstes is not None else roh_ziel
+        ziel = max(roh_ziel, grenze)
+        if ziel >= kurs:
+            return None, "nein_ziel_falsch"
+
+    cr_ist = abs(ziel - kurs) / risiko_abstand
+    return {
+        "stop": stop,
+        "ziel": ziel,
+        "risiko_abstand": risiko_abstand,
+        "crv": cr_ist,
+    }, "ok"
+
+
 def _naechstes_hindernis(
     hindernisse: list[tuple[float, str]],
     kurs: float,
@@ -268,7 +341,6 @@ def backtest_instrument(
     cr_ziel = cfg["regel110_platz"]["ziel_cr"]
     cfg120 = cfg["regel120_risiko"]
     stop_art = cfg120.get("stop_art", "swing")
-    stop_puffer = cfg120["stop_puffer_atr"]
     # Der Stop kommt ausschliesslich charttechnisch vom Swing-Punkt.
     # Aus seinem Abstand ergibt sich die Positionsgroesse, sodass genau das
     # feste Risiko (konto.risiko_pro_trade) riskiert wird.
@@ -399,70 +471,46 @@ def backtest_instrument(
                 atr_wert = float(atr_h4.iloc[idx_h4]) if idx_h4 < len(atr_h4) else np.nan
 
                 if np.isfinite(atr_wert) and atr_wert > 0:
-                    # Charttechnischer Stop am letzten bestaetigten Swing-Punkt
+                    # Alle Kandidaten sind unbrauchbar, wenn kein gueltiger
+                    # Stop gebaut werden kann. baue_handel() prueft Seite,
+                    # Mindestabstand und Ziel in einem Zug.
+                    kandidat = None
                     if stop_art == "swing":
-                        stop_info = _swing_stop(df_h4, idx_h4, richtung, atr_wert, cfg120)
-                    else:
-                        if richtung == "long":
-                            stop_info = (kurs - stop_puffer * atr_wert, "ATR")
-                        else:
-                            stop_info = (kurs + stop_puffer * atr_wert, "ATR")
+                        info = _swing_stop(df_h4, idx_h4, richtung, atr_wert, cfg120)
+                        if info is not None:
+                            kandidat = info[0]
 
-                    if stop_info is None:
-                        preis_stop, stop_name = None, ""
-                        swing_abstand = None
-                    else:
-                        preis_stop, stop_name = stop_info
-                        # Abstand mit Vorzeichen: bei Long muss der Stop
-                        # UNTER dem Kurs liegen (negativ), bei Short darueber.
-                        swing_abstand = (preis_stop - kurs) if richtung == "long" \
-                            else (kurs - preis_stop)
+                    handel, grund = baue_handel(
+                        kurs=kurs,
+                        richtung=richtung,
+                        stop_kandidat=kandidat,
+                        min_abstand=min_abstand,
+                        cr_ziel=cr_ziel,
+                        naechstes=naechstes,
+                        atr_wert=atr_wert,
+                        puffer_atr=cfg["regel110_platz"]["abstand_vor_hindernis_atr"],
+                    )
 
-                        # Platz bis zum naechsten Hindernis in Trade-Richtung
-                        if naechstes is not None:
-                            puffer = atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"]
-                            if richtung == "long":
-                                platz_bis_hindernis = naechstes[0] - puffer - kurs
-                            else:
-                                platz_bis_hindernis = kurs - (naechstes[0] + puffer)
-                        else:
-                            platz_bis_hindernis = np.inf
-
-                        # Einstieg, sobald die Regeln ihn ausloesen.
-                        # Der Stop wird charttechnisch gesetzt, wenn ein
-                        # Swing-Punkt auf der RICHTIGEN Seite liegt und
-                        # weit genug entfernt ist. Sonst Mindestabstand.
-                        stop_ok = (swing_abstand is not None
-                                   and swing_abstand > min_abstand)
-                        if stop_ok:
-                            risiko_abstand = swing_abstand
-                            stop = preis_stop
-                        else:
-                            risiko_abstand = min_abstand
-                            stop = (kurs - min_abstand) if richtung == "long" \
-                                else (kurs + min_abstand)
-
-                        # Ziel hoechstens bis vor das naechste Hindernis,
-                        # hoechstens aber cr_ziel-facher Risikoabstand.
-                        if richtung == "long":
-                            roh_ziel = kurs + cr_ziel * risiko_abstand
-                            grenze = (naechstes[0] - atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"]) \
-                                if naechstes is not None else roh_ziel
-                            ziel = min(roh_ziel, grenze)
-                        else:
-                            roh_ziel = kurs - cr_ziel * risiko_abstand
-                            grenze = (naechstes[0] + atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"]) \
-                                if naechstes is not None else roh_ziel
-                            ziel = max(roh_ziel, grenze)
-
-                        cr_ist = abs(ziel - kurs) / risiko_abstand
+                    if handel is not None:
+                        stop = handel["stop"]
+                        ziel = handel["ziel"]
+                        risiko_abstand = handel["risiko_abstand"]
+                        cr_ist = handel["crv"]
                         einstieg_ja = True
 
                         # Nur zur Information: reicht der Platz fuer 1,5 CRV?
+                        if naechstes is not None:
+                            puffer = atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"]
+                            platz_bis_hindernis = (naechstes[0] - puffer - kurs) if richtung == "long" \
+                                else (kurs - (naechstes[0] + puffer))
+                        else:
+                            platz_bis_hindernis = np.inf
                         if platz_bis_hindernis > 0 and platz_bis_hindernis / risiko_abstand < cr_min:
                             platz_ok = "knapp"
                         else:
                             platz_ok = "ja"
+                    else:
+                        platz_ok = grund
 
                     if einstieg_ja:
                         # Basis fuer das 1-%-Risiko bestimmen
