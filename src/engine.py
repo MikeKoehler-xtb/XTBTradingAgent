@@ -146,13 +146,24 @@ def _swing_stop(
     if passend.empty:
         return None
 
+    # Den JUENGSTEN bestaetigten Swing-Punkt nehmen, nicht den tiefsten.
+    # Ein Einstieg kann nur auf das reagieren, was zum Zeitpunkt des
+    # Einstiegs sichtbar war - der letzte Swing also, nicht der extremste
+    # irgendwo im Suchfenster.
+    naechster = passend.sort_values("bestaetigt_ab").iloc[-1]
+    punkt = float(naechster["preis"])
+
     if richtung == "long":
-        punkt = float(passend["preis"].min())
+        # Der Punkt muss unter dem Kurs liegen, sonst taugt er nicht als Stop.
+        if punkt >= df_h4["close"].iloc[niveau]:
+            return None
         stop = punkt - cfg["stop_puffer_atr"] * atr_wert
-        return stop, "Swing-Tief H4"
-    punkt = float(passend["preis"].max())
+        return stop, "letzter Swing-Tief H4"
+
+    if punkt <= df_h4["close"].iloc[niveau]:
+        return None
     stop = punkt + cfg["stop_puffer_atr"] * atr_wert
-    return stop, "Swing-Hoch H4"
+    return stop, "letzter Swing-Hoch H4"
 
 
 def baue_handel(
