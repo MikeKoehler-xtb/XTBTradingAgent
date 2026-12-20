@@ -1,0 +1,66 @@
+name: Kursdaten holen
+
+# Holt die Kurse und schreibt sie in den Ordner daten/.
+# Der Ordner wird bei jedem Lauf geleert und frisch gefuellt.
+on:
+  workflow_dispatch:
+    inputs:
+      tage:
+        description: "Historie in Tagen (Yahoo erlaubt bei 1h max. 730)"
+        required: false
+        default: "720"
+      instrumente:
+        description: "Leer = alle. Sonst z. B. EURUSD GOLD"
+        required: false
+        default: ""
+  schedule:
+    # Werktags um 06:00 UTC, also 07:00 bzw. 08:00 deutscher Zeit.
+    # Die Daten sind damit vor dem Handelsbeginn aktuell.
+    - cron: "0 6 * * 1-5"
+
+permissions:
+  contents: write
+
+jobs:
+  daten:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Code holen
+        uses: actions/checkout@v4
+
+      - name: Python einrichten
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Abhaengigkeiten installieren
+        run: pip install -r requirements.txt
+
+      - name: Kurse holen
+        run: |
+          ARGS=""
+          if [ -n "${{ github.event.inputs.tage }}" ]; then
+            ARGS="$ARGS --tage ${{ github.event.inputs.tage }}"
+          fi
+          if [ -n "${{ github.event.inputs.instrumente }}" ]; then
+            ARGS="$ARGS --instrument ${{ github.event.inputs.instrumente }}"
+          fi
+          python scripts/hole_daten.py $ARGS
+
+      - name: Ergebnisse als Download bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: kursdaten
+          path: daten/
+          retention-days: 30
+
+      - name: Daten ins Repository schreiben
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add daten/
+          git commit -m "Kursdaten $(date -u +%Y-%m-%d)" || echo "Keine Aenderungen"
+          git push || echo "Push uebersprungen"
