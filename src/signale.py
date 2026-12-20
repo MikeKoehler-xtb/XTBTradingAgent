@@ -21,6 +21,37 @@ import pandas as pd
 from . import indikatoren as ind
 
 
+def tages_trend(df: pd.DataFrame, cfg: dict) -> pd.Series:
+    """Uebergeordneter Trend aus dem Tageschart.
+
+    Rueckgabe je H4-Kerze: 1 = Aufwaertstrend, -1 = Abwaertstrend, 0 = unklar.
+
+    Der Trend wird aus dem Schlusskurs des Tagescharts gegenueber dem EMA
+    bestimmt. Wichtig: Es zaehlt nur der letzte ABGESCHLOSSENE Tag, damit
+    die laufende Tageskerze nicht vorweggenommen wird.
+    """
+    c = cfg.get("trendfilter", {})
+    if not c.get("aktiv", False):
+        return pd.Series(1.0, index=df.index)
+
+    laenge = int(c.get("ema_laenge", 200))
+    tag = df["close"].resample("1D", label="left", closed="left").last().dropna()
+    if len(tag) < laenge + 2:
+        return pd.Series(0.0, index=df.index)
+
+    ema_tag = ind.ema(tag, laenge)
+    trend_tag = pd.Series(0.0, index=tag.index)
+    trend_tag[tag > ema_tag] = 1.0
+    trend_tag[tag < ema_tag] = -1.0
+    trend_tag[ema_tag.isna()] = 0.0
+    # Erst nach Abschluss des Tages verfuegbar.
+    trend_tag = trend_tag.shift(1).fillna(0.0)
+
+    # Auf die H4-Kerzen uebertragen: es gilt der zuletzt bekannte Tagestrend.
+    uebernommen = trend_tag.reindex(df.index, method="ffill")
+    return uebernommen.fillna(0.0)
+
+
 def finde_signale(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     """Rueckgabe: DataFrame mit einer Zeile je gefundener Stelle.
 
@@ -66,6 +97,12 @@ def finde_signale(df: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     # --- Alle drei in dieselbe Richtung ---------------------------------
     long_alle = kippt_nach_oben & rsi_long & stoch_long
     short_alle = kippt_nach_unten & rsi_short & stoch_short
+
+    # --- Trendfilter: nur in Richtung des uebergeordneten Trends ---------
+    trend = tages_trend(df, cfg)
+    if cfg.get("trendfilter", {}).get("aktiv", False):
+        long_alle = long_alle & (trend > 0)
+        short_alle = short_alle & (trend < 0)
 
     # Uneindeutige Kerzen (beide Richtungen) fallen heraus.
     beide = long_alle & short_alle

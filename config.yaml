@@ -84,3 +84,13 @@ handle:
   stop_atr: 1.5          # Stop-Abstand in H4-ATR
   ziel_atr: 2.2          # Ziel-Abstand in H4-ATR
   max_kerzen_im_trade: 200   # Notausstieg nach so vielen H1-Kerzen
+
+# ---------------------------------------------------------------------------
+#  Uebergeordneter Trend (Tageschart)
+#  Ein Einstieg ist nur erlaubt, wenn der Trend in dieselbe Richtung zeigt.
+# ---------------------------------------------------------------------------
+trendfilter:
+  aktiv: true
+  ema_laenge: 200         # EMA im Tageschart auf die Schlusskurse
+  # Long nur, wenn der letzte abgeschlossene Tagesschluss ueber dem EMA liegt,
+  # Short nur darunter.
