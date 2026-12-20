@@ -46,3 +46,29 @@ instrumente:
   - name: DE40
     yahoo: "^GDAXI"
     groesse: 0.01
+
+# ---------------------------------------------------------------------------
+#  Signal-Suche im H4
+# ---------------------------------------------------------------------------
+ausgabe_ordner: ergebnisse
+
+macd:
+  fast: 12
+  slow: 26
+  signal: 9
+
+rsi:
+  laenge: 14
+  steigung_kerzen: 3      # ueber wie viele H4-Kerzen gemessen wird
+  steigung_punkte: 8      # Mindestanstieg in RSI-Punkten
+
+stochastik:
+  k_periode: 15
+  k_glaettung: 3
+  d_periode: 3
+  obergrenze: 70          # Short nur bei Kreuzung darueber
+  untergrenze: 30         # Long nur bei Kreuzung darunter
+  beide_linien_in_zone: false   # false = %D ist massgeblich
+
+charts:
+  fenster_kerzen: 60      # Kerzen links und rechts um den Signalpunkt

@@ -1,25 +1,17 @@
 name: Backtest
 
-# Startet den Backtest per Knopfdruck oder automatisch jeden Werktag.
+# Findet die Signalstellen im H4 und legt je Stelle einen Chart-Ausschnitt
+# als Bild ab. Zusaetzlich entsteht ergebnisse/signale.csv mit allen Funden.
 on:
   workflow_dispatch:
     inputs:
-      tage:
-        description: "Historie in Tagen (Yahoo erlaubt bei 1h max. 730)"
-        required: false
-        default: "720"
-      instrumente:
-        description: "Leer = alle. Sonst z. B. EURUSD GOLD"
+      instrument:
+        description: "Leer = alle Kursdateien. Sonst z. B. EURUSD"
         required: false
         default: ""
-      daten_aktualisieren:
-        description: "Kurse neu von Yahoo holen (Standard: nein)"
-        type: boolean
-        required: false
-        default: false
   schedule:
-    # Werktags um 08:15 UTC = 09:15 bzw. 10:15 deutscher Zeit
-    - cron: "15 8 * * 1-5"
+    # Werktags um 07:00 UTC, nach dem Datenabruf um 06:00 UTC.
+    - cron: "0 7 * * 1-5"
 
 permissions:
   contents: write
@@ -42,32 +34,25 @@ jobs:
       - name: Abhaengigkeiten installieren
         run: pip install -r requirements.txt
 
-      - name: Backtest ausfuehren
+      - name: Signale finden
         run: |
           ARGS=""
-          if [ -n "${{ github.event.inputs.tage }}" ]; then
-            ARGS="$ARGS --tage ${{ github.event.inputs.tage }}"
+          if [ -n "${{ github.event.inputs.instrument }}" ]; then
+            ARGS="$ARGS --instrument ${{ github.event.inputs.instrument }}"
           fi
-          if [ "${{ github.event.inputs.daten_aktualisieren }}" = "true" ]; then
-            ARGS="$ARGS --daten-aktualisieren"
-          fi
-          if [ -n "${{ github.event.inputs.instrumente }}" ]; then
-            ARGS="$ARGS --instrumente ${{ github.event.inputs.instrumente }}"
-          fi
-          python scripts/run.py $ARGS
+          python scripts/finde_signale.py $ARGS
 
       - name: Ergebnisse als Download bereitstellen
         uses: actions/upload-artifact@v4
         with:
-          name: backtest-ergebnisse
+          name: signal-ausschnitte
           path: ergebnisse/
           retention-days: 30
 
-      - name: Ergebnisse ins Repo schreiben
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+      - name: Ergebnisse ins Repository schreiben
         run: |
           git config user.name  "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add ergebnisse/ daten/ || true
-          git commit -m "Backtest-Ergebnisse $(date -u +%Y-%m-%d)" || echo "Keine Aenderungen"
+          git add ergebnisse/
+          git commit -m "Signal-Ausschnitte $(date -u +%Y-%m-%d)" || echo "Keine Aenderungen"
           git push || echo "Push uebersprungen"
