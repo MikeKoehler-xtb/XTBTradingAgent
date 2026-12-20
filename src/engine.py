@@ -413,7 +413,10 @@ def backtest_instrument(
                         swing_abstand = None
                     else:
                         preis_stop, stop_name = stop_info
-                        swing_abstand = abs(kurs - preis_stop)
+                        # Abstand mit Vorzeichen: bei Long muss der Stop
+                        # UNTER dem Kurs liegen (negativ), bei Short darueber.
+                        swing_abstand = (preis_stop - kurs) if richtung == "long" \
+                            else (kurs - preis_stop)
 
                         # Platz bis zum naechsten Hindernis in Trade-Richtung
                         if naechstes is not None:
@@ -425,12 +428,13 @@ def backtest_instrument(
                         else:
                             platz_bis_hindernis = np.inf
 
-                        # Einstieg, sobald die Regeln ihn ausloesen. Der Stop
-                        # wird charttechnisch gesetzt, wenn ein Swing-Punkt
-                        # vorliegt; sonst aus dem Mindestabstand. Das Risiko
-                        # bleibt 1 % vom Depot. Die Platzpruefung laeuft nur
-                        # informativ mit und verhindert keinen Einstieg.
-                        if swing_abstand is not None and swing_abstand > min_abstand:
+                        # Einstieg, sobald die Regeln ihn ausloesen.
+                        # Der Stop wird charttechnisch gesetzt, wenn ein
+                        # Swing-Punkt auf der RICHTIGEN Seite liegt und
+                        # weit genug entfernt ist. Sonst Mindestabstand.
+                        stop_ok = (swing_abstand is not None
+                                   and swing_abstand > min_abstand)
+                        if stop_ok:
                             risiko_abstand = swing_abstand
                             stop = preis_stop
                         else:
@@ -438,8 +442,19 @@ def backtest_instrument(
                             stop = (kurs - min_abstand) if richtung == "long" \
                                 else (kurs + min_abstand)
 
-                        ziel = (kurs + cr_ziel * risiko_abstand) if richtung == "long" \
-                            else (kurs - cr_ziel * risiko_abstand)
+                        # Ziel hoechstens bis vor das naechste Hindernis,
+                        # hoechstens aber cr_ziel-facher Risikoabstand.
+                        if richtung == "long":
+                            roh_ziel = kurs + cr_ziel * risiko_abstand
+                            grenze = (naechstes[0] - atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"]) \
+                                if naechstes is not None else roh_ziel
+                            ziel = min(roh_ziel, grenze)
+                        else:
+                            roh_ziel = kurs - cr_ziel * risiko_abstand
+                            grenze = (naechstes[0] + atr_wert * cfg["regel110_platz"]["abstand_vor_hindernis_atr"]) \
+                                if naechstes is not None else roh_ziel
+                            ziel = max(roh_ziel, grenze)
+
                         cr_ist = abs(ziel - kurs) / risiko_abstand
                         einstieg_ja = True
 
